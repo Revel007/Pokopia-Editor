@@ -38,17 +38,17 @@ class SavePicker(Dialog):
     """Lists the Pokopia saves found in the usual emulator folders, with Browse for anything else."""
 
     def __init__(self, app):
-        super().__init__(app, 'Open a save', 900, 460)
+        super().__init__(app, 'Open a save', 960, 460)
         self.result_folder, self.found = None, []
         self.lay.addWidget(W.label('Open a save', 'h2'))
         self.info = W.label('', 'muted', wrap=True)
         self.lay.addWidget(self.info)
         self.tv = QTreeWidget()
         self.tv.setRootIsDecorated(False)
-        self.tv.setHeaderLabels(['Emulator', 'Last saved', 'Status', 'Folder'])
+        self.tv.setHeaderLabels(['Save', 'Last saved', 'Status', 'Folder'])
         self.tv.setAlternatingRowColors(False)
         h = self.tv.header()
-        for i, w in enumerate((100, 140, 150)):
+        for i, w in enumerate((170, 140, 150)):
             self.tv.setColumnWidth(i, w)
         h.setSectionResizeMode(3, QHeaderView.Stretch)
         self.tv.itemDoubleClicked.connect(lambda *_: self.ok())
@@ -78,7 +78,8 @@ class SavePicker(Dialog):
                 state += '  (open)'
             if e.get('remembered'):
                 state += '  (picked by you)'
-            it = QTreeWidgetItem([e['emulator'], f"{e['saved']:%d %b %Y  %H:%M}", state, short_path(e['folder'])])
+            kind = f"Co-op: {e['profile']}" if e['coop'] else e['emulator']
+            it = QTreeWidgetItem([kind, f"{e['saved']:%d %b %Y  %H:%M}", state, short_path(e['folder'])])
             it.setToolTip(3, e['folder'])
             if not e['supported']:
                 it.setForeground(2, T.c('warn'))

@@ -50,11 +50,14 @@ class OverviewPage(Page):
         h.addWidget(self.avatar)
         col = QVBoxLayout()
         col.setSpacing(2)
-        col.addWidget(W.label('PLAYER', 'caps'))
+        self.who = W.label('PLAYER', 'caps')
+        col.addWidget(self.who)
         self.name_lbl = W.label('', 'big')
         col.addWidget(self.name_lbl)
         self.meta = W.label('', 'muted')
         col.addWidget(self.meta)
+        self.coop = W.label('', 'small', wrap=True)     # a co-op world: what belongs to whom
+        col.addWidget(self.coop)
         h.addLayout(col, 1)
         rn = QVBoxLayout()
         rn.setSpacing(6)
@@ -167,14 +170,14 @@ class OverviewPage(Page):
             rows = [e for e in px.find_saves() if e['supported']]
         except Exception:
             return None
-        return next((e['folder'] for e in rows if (e['emulator'] == 'Recompia') == (kind == 'recompia')), None)
+        return next((e['folder'] for e in rows if not e['coop'] and (e['emulator'] == 'Recompia') == (kind == 'recompia')), None)
 
     @staticmethod
     def not_found(kind):
         """Why there is no save of one kind: none at all, or only saves from another game version."""
         name = 'Recompia' if kind == 'recompia' else 'emulator'
         try:
-            other = any(not e['supported'] and (e['emulator'] == 'Recompia') == (kind == 'recompia')
+            other = any(not e['supported'] and not e['coop'] and (e['emulator'] == 'Recompia') == (kind == 'recompia')
                         for e in px.find_saves())
         except Exception:
             other = False
@@ -233,6 +236,13 @@ class OverviewPage(Page):
         mt = datetime.datetime.fromtimestamp(os.path.getmtime(c.path))
         pt = c.play_seconds
         self.meta.setText(f'Last saved {mt:%d %b %Y, %H:%M}   ·   {ps.fmt_playtime(pt) if pt is not None else "?"} played')
+        world, me = app.save.world, app.save.player
+        self.who.setText(f'CO-OP PLAYER  ·  {world.name}' if me else 'PLAYER')
+        self.coop.setVisible(bool(world))
+        if world:
+            self.coop.setText(world.problem if world.problem else
+                              'Name, bag and coins: only this player\'s  ·  Everything else: shared by the whole world' if me else
+                              'Not started yet  ·  Whoever made this world gets this name, bag and coins')
         vs = [c.get_villager(i) for i in c.villagers()]
         maxed = sum(v['friendship'] >= ps.FRIENDSHIP_MAX for v in vs)
         self.tiles['Residents'].set(len(vs), f'{maxed} at max friendship', maxed / len(vs) if vs else 0)
@@ -256,13 +266,17 @@ class OverviewPage(Page):
                                  'in the album' if a is not None else app.album_state)
         self.tiles['Play time'].set(ps.fmt_playtime(pt) if pt is not None else '-', 'read from the save')
         self.ver.setText(W.bullet_text([f'Save version {c.L.version:#010x} (Pokopia {c.L.game})',
+                                        'Writes only G00\\CMNDAT.BIN, players.txt and islands you edit' if world else
                                         'Writes only G00\\CMNDAT.BIN and islands you edit',
                                         'Photos and the game\'s backup slot stay untouched']))
         fm = self.folder.fontMetrics()
         self.folder.setText(fm.elidedText(app.save.folder, Qt.ElideMiddle, 520))
         self.folder.setToolTip(app.save.folder)
         self.show_start()
-        if app.emus:
+        if world:
+            self.emu.set(*(('●  Co-op server running. Stop it before you edit.', 'pillwarn') if app.emus else
+                           ('●  Co-op server stopped. Safe to overwrite.', 'pillok')))
+        elif app.emus:
             self.emu.set(f'●  {", ".join(app.emus)} is running. Close it before overwriting the save.', 'pillwarn')
         else:
             self.emu.set('●  No emulator running. Safe to overwrite.', 'pillok')

@@ -125,7 +125,7 @@ class BackupsPage(Page):
         if not e or not self.app.need():
             return
         try:
-            old = ps.SaveFolder(e['path']).common
+            old = self.app.save.other(e['path'])
         except Exception as ex:
             return self.app.toast(str(ex), 'err')
         self.show_lines(f'From backup "{e["name"]}" to the open save (including unsaved edits)',
@@ -149,6 +149,8 @@ class BackupsPage(Page):
         e = self.chosen()
         app = self.app
         if not e or not app.need():
+            return
+        if app.server_blocks('Not restored'):
             return
         if app.emus and QMessageBox.warning(
                 self, 'Emulator running', f'{", ".join(app.emus)} is running.\n\nRestoring while the game is open can be '

@@ -19,6 +19,8 @@ G00 with B00 in a real save and are only ever READ, except where noted "advanced
 """
 import os, shutil, struct, sys, zlib, hashlib, datetime, json
 
+import pokopia_world as pw
+
 MAGIC = 0x31227687
 HEADER_SIZE = 0x130
 NAME_SIZE = 25
@@ -705,10 +707,17 @@ class CommonSave:
     def edited(self):
         return bytes(self.data) != self.orig_data
 
+    def file_data(self):
+        """The decompressed data as it goes into the file (WorldSave keeps the player's own values out of it)."""
+        return bytes(self.data)
+
+    def check(self):
+        """Raises ValueError when an edit just made could not be saved."""
+
     def to_bytes(self):
         if not self.edited:
             return self.original
-        comp = zlib.compress(bytes(self.data), 1)  # level 1 matches the game's own output
+        comp = zlib.compress(self.file_data(), 1)  # level 1 matches the game's own output
         length = HEADER_SIZE + len(comp)
         out = bytearray(max(length, len(self.original)))
         out[:HEADER_SIZE] = self.original[:HEADER_SIZE]
@@ -1421,6 +1430,76 @@ class CommonSave:
         self.data[w + slot * 2 + 1] = 0
 
 
+class WorldSave(CommonSave):
+    """The save of a Recompia co-op world, shown as one player sees it: that player's own name, bag and Life Coins
+    (pokopia_world.py) stand where the save has its own, so every page edits them as usual. On saving they go to the
+    player's record and the save's own values stay as they were."""
+
+    def __init__(self, path, world, uuid=None):
+        super().__init__(path)
+        self.world, self.player = world, world.get(uuid)
+        self.shared = world.started or bool(world.problem)   # False: the server has yet to take the save's character over
+        self.file_raw = self.orig_data
+        if self.shared and self.player:
+            p = self.player
+            raw = bytearray(self.orig_data)
+            slots = [i for i in range(self.L.name_count) if raw[self.L.name + i * NAME_SIZE]] or [0]
+            for i in slots:
+                o = self.L.name + i * NAME_SIZE
+                raw[o:o + NAME_SIZE] = p.short_name.encode('utf-8').ljust(NAME_SIZE, b'\0')
+            struct.pack_into('<i', raw, self.L.coins, p.coins)
+            raw[self.L.inventory:self.L.inventory + INV_COUNT * ITEM_SIZE] = p.bag or bytes(INV_COUNT * ITEM_SIZE)
+            self.orig_data = bytes(raw)
+            self.data, self._shadow = bytearray(raw), bytearray(raw)
+
+    def _own(self):
+        """(name, coins, bag) places of what belongs to the player."""
+        return ((self.L.name, NAME_SIZE * self.L.name_count), (self.L.coins, 4), (self.L.inventory, INV_COUNT * ITEM_SIZE))
+
+    def _changed(self):
+        return [self.data[o:o + n] != self.orig_data[o:o + n] for o, n in self._own()]
+
+    def file_data(self):
+        if not self.shared:
+            return bytes(self.data)
+        d = bytearray(self.data)
+        for o, n in self._own():
+            d[o:o + n] = self.file_raw[o:o + n]
+        return bytes(d)
+
+    def to_bytes(self):
+        return self.original if self.shared and self.file_data() == self.file_raw else super().to_bytes()
+
+    def check(self):
+        name, coins, bag = self._changed()
+        if not self.shared or not (name or coins or bag):
+            return
+        if not self.player:
+            raise ValueError(self.world.problem)
+        if (coins or bag) and self.player.bag is None:
+            raise ValueError('This player has no bag yet: join the world once, then edit it here' if self.player.no_bag_yet
+                             else 'The bag of this player cannot be read, so it stays as it is')
+
+    def player_bytes(self):
+        """The new players.txt, or None when nothing of the player's own changed."""
+        name, coins, bag = self._changed() if self.shared and self.player else (False,) * 3
+        if not (name or coins or bag):
+            return None
+        self.check()
+        o, n = self._own()[2]
+        return self.world.edited_bytes(self.player, self.player_name if name else None, self.coins if coins else None,
+                                       bytes(self.data[o:o + n]) if bag else None)
+
+    def like_player(self, other):
+        """Give another state of this world's save (`other`) the same player's values, so only the rest is compared."""
+        if self.shared and other.L is self.L:
+            raw = bytearray(other.data)
+            for o, n in self._own():
+                raw[o:o + n] = self.orig_data[o:o + n]
+            return CommonSave.from_data(raw, other.L)
+        return other
+
+
 def _diff_patches(old, new, page=4096):
     """[(offset, old_bytes, new_bytes)] for every differing run. Fast: only differing 4 KB pages are scanned."""
     out = []
@@ -1530,14 +1609,17 @@ def describe_changes(a, b, limit=400):
 class SaveFolder:
     REL = os.path.join('G00', 'CMNDAT.BIN')
 
-    def __init__(self, folder):
+    def __init__(self, folder, player=None):
+        """player: whose name, bag and coins to show in a co-op world (an ID; without one, whoever played last)."""
         folder = os.path.abspath(folder)
         if os.path.basename(folder).upper() in ('G00', 'B00', 'S00'):
             folder = os.path.dirname(folder)
         if not os.path.isfile(os.path.join(folder, self.REL)):
             raise FormatError('Pick the save folder that contains G00 (and S00), e.g. ...\\0400A3A01EE4C000')
         self.folder = folder
-        self.common = CommonSave(os.path.join(folder, self.REL))
+        self.world = pw.World.find(folder)     # None for a single-player save
+        path = os.path.join(folder, self.REL)
+        self.common = WorldSave(path, self.world, player) if self.world else CommonSave(path)
         self.islands = {}            # area -> pokopia_island.Island opened for editing
         self.order, self.redo_order = [], []   # undo history across CMNDAT ('c') and islands (area numbers)
 
@@ -1611,9 +1693,24 @@ class SaveFolder:
         """The game's own previous save (B00), or None."""
         p = os.path.join(self.folder, 'B00', 'CMNDAT.BIN')
         try:
-            return CommonSave(p) if os.path.isfile(p) else None
+            c = CommonSave(p) if os.path.isfile(p) else None
         except FormatError:
             return None
+        return self.common.like_player(c) if c and self.world else c
+
+    def other(self, folder):
+        """The common save of a backup, to compare this one with (in a co-op world: as the same player)."""
+        if not self.world:
+            return SaveFolder(folder).common
+        w = pw.World.find(folder)
+        if w and self.player and any(p.uuid == self.player.uuid for p in w.players):
+            return SaveFolder(folder, self.player.uuid).common
+        return self.common.like_player(CommonSave(os.path.join(folder, self.REL)))
+
+    @property
+    def player(self):
+        """The co-op player whose name, bag and coins are shown, or None."""
+        return self.common.player if self.world and self.common.shared else None
 
     def stage_files(self):
         """{area number: path} for every G00/STGDAT##.BIN."""
@@ -1637,6 +1734,8 @@ class SaveFolder:
                     return True
         except OSError:
             return True
+        if self.world and self.world.changed_on_disk():
+            return True
         return any(isl.changed_on_disk() for isl in self.edited_islands())
 
     def write(self, out_folder=None, in_place=False, backup_root=None):
@@ -1645,7 +1744,8 @@ class SaveFolder:
             raise ValueError('The save on disk changed after it was opened (the game saved again). Reopen it first.')
         new_bytes = self.common.to_bytes()
         # validate what we are about to write
-        _validate_bytes(new_bytes, bytes(self.common.data))
+        _validate_bytes(new_bytes, self.common.file_data())
+        player_bytes = self.common.player_bytes() if self.world else None
         island_bytes = []
         for isl in self.edited_islands():
             blob = isl.to_bytes()
@@ -1655,8 +1755,8 @@ class SaveFolder:
         if in_place:
             ts = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
             backup_root = backup_root or default_backup_root()
-            backup = os.path.join(backup_root, 'auto_' + ts)
-            shutil.copytree(self.folder, backup)
+            backup = os.path.join(backup_root, 'auto_' + ts + pw.backup_name(self.folder))
+            pw.copy_save(self.folder, backup)
             target = self.folder
         else:
             if not out_folder:
@@ -1666,8 +1766,12 @@ class SaveFolder:
                 raise ValueError('Output folder is the input folder. Use in-place mode instead.')
             if os.path.exists(out_folder) and os.listdir(out_folder):
                 raise ValueError('Output folder must be new or empty')
-            shutil.copytree(self.folder, out_folder, dirs_exist_ok=True)
-            target = out_folder
+            if self.world and self.world.root:
+                self.world.copy_whole(out_folder)       # the players are outside the save folder
+                target = os.path.join(out_folder, os.path.relpath(self.folder, self.world.root))
+            else:
+                shutil.copytree(self.folder, out_folder, dirs_exist_ok=True)
+                target = out_folder
         dst = os.path.join(target, self.REL)
         tmpf = dst + '.tmp'
         with open(tmpf, 'wb') as f:
@@ -1675,7 +1779,7 @@ class SaveFolder:
         os.replace(tmpf, dst)
         # re-read from disk and compare
         again = CommonSave(dst)
-        if bytes(again.data) != bytes(self.common.data):
+        if bytes(again.data) != self.common.file_data():
             raise FormatError('Verification after write failed')
         for isl, blob in island_bytes:
             dst = os.path.join(target, 'G00', os.path.basename(isl.path))
@@ -1685,6 +1789,8 @@ class SaveFolder:
             os.replace(tmpf, dst)
             with open(dst, 'rb') as f:
                 isl.validate(f.read())
+        if player_bytes is not None:
+            self.world.write(player_bytes, pw.World.find(target).dir)
         return target, backup
 
 

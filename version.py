@@ -7,6 +7,8 @@ VERSION = (1, 15, 0)
 VERSION_STR = '.'.join(map(str, VERSION))
 
 WHATS_NEW = [
+    ('1.16.0: Co-op worlds', 'Open lists your co-op worlds · pick a player at the top to edit their name, bag and coins · '
+                                    'stop the co-op server first'),
     ('1.15.0: More languages', 'The editor in 11 languages, most with the game\'s own names · '
                                'pick yours with the globe button at the top'),
     ('1.15.0: Item colours', 'Island Map > Items (was Place): a 3D preview and a colour for every part · '

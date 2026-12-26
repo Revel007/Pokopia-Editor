@@ -26,6 +26,7 @@
 Supported emulators: **Eden · Eglantine · Lichii · Yuzu · Suyu · Sudachi · Citron · Torzu · Ryujinx**.
 If your save isn't found, click **Open → Browse for a folder**; the editor remembers it.
 [Recompia](https://github.com/Dittobyte/Recompia) saves are found automatically too; choose which one opens at start on the Overview page.
+Recompia **co-op worlds** are listed under Open: stop the co-op server, then pick a player at the top to edit their name, bag and coins.
 
 > [!NOTE]
 > If Windows shows *"Windows protected your PC"*, click **More info → Run anyway**.

@@ -32,9 +32,27 @@ import pokopia_save as ps
 import pokopia_extras as px
 
 
+def open_save(a):
+    """The save folder; in a Recompia co-op world, --player picks whose name, bag and coins are used."""
+    s = ps.SaveFolder(a.save)
+    want = getattr(a, 'player', None)
+    if want:
+        hits = [p for p in s.world.players if p.name == want or p.uuid.startswith(want.lower())] if s.world else []
+        if len(hits) != 1:
+            sys.exit(f'{len(hits)} players match {want!r}: give the ID that "info" shows' if s.world else
+                     '--player is for Recompia co-op worlds')
+        s = ps.SaveFolder(a.save, hits[0].uuid)
+    return s
+
+
 def cmd_info(a):
-    s = ps.SaveFolder(a.save); c = s.common
+    s = open_save(a); c = s.common
     print('Folder :', s.folder)
+    if s.world:
+        print('Co-op world:', s.world.name, f'({s.world.problem})' if s.world.problem else '')
+        for p in s.world.players:
+            print(f'  {"*" if p is s.player else " "} {p.uuid[:8]} {p.name}: {p.stacks} bag items, {p.coins:,} coins, '
+                  f'played {p.seen:%Y-%m-%d %H:%M}' if p.seen else f'    {p.uuid[:8]} {p.name}')
     print('Game   :', c.L.game)
     print('Player :', c.player_name)
     if c.play_seconds is not None:
@@ -53,7 +71,7 @@ def cmd_info(a):
 
 
 def cmd_inventory(a):
-    c = ps.SaveFolder(a.save).common
+    c = open_save(a).common
     for i in range(ps.INV_COUNT):
         iid, cnt, _ = c.get_slot(i)
         if iid or a.all:
@@ -228,15 +246,18 @@ def apply_edits(c, a):
 
 
 def cmd_edit(a):
-    s = ps.SaveFolder(a.save)
-    before = ps.CommonSave(s.common.path)
+    s = open_save(a)
+    before = ps.CommonSave.from_data(s.common.orig_data, s.common.L)
     apply_edits(s.common, a)
+    s.common.check()
     if not s.common.edited:
         print('No changes.'); return
     if not a.in_place and not a.out:
         sys.exit('Give --out NEWFOLDER or --in-place')
+    if a.in_place and s.world and px.running_coop_servers():
+        sys.exit('The co-op server is running and would save over the changes. Stop it first.')
     if a.in_place:
-        emus = px.running_emulators()
+        emus = [] if s.world else px.running_emulators()
         if emus and not a.force:
             sys.exit(f'Emulator is running ({", ".join(emus)}). Close it first, or add --force.')
     for line in ps.describe_changes(before, s.common):
@@ -258,7 +279,7 @@ def cmd_selftest(a):
 
     try:
         out1 = os.path.join(tmp, 'noedit')
-        s.write(out_folder=out1)
+        out1 = s.write(out_folder=out1)[0]      # a co-op world is copied whole: the save lies deeper
         same = all(ps.sha256(os.path.join(dp, f)) == ps.sha256(os.path.join(out1, os.path.relpath(dp, s.folder), f))
                    for dp, _, fs in os.walk(s.folder) for f in fs)
         check('Round trip without edits is byte-identical', same)
@@ -336,7 +357,7 @@ def cmd_selftest(a):
             check('Prerequisites are enforced', True)
 
         out2 = os.path.join(tmp, 'edit')
-        s2.write(out_folder=out2)
+        out2 = s2.write(out_folder=out2)[0]
         r = ps.SaveFolder(out2).common
         got = dict(name=r.player_name, fr=r.get_villager(vil)['friendship'], bag=r.export_bag(), wheel=r.wheel(),
                    rwheel=r.reaction_wheel(), emote=r.reaction_learned(emote), flag=r.get_flag(flag),
@@ -383,6 +404,7 @@ def main():
                  ('flags', cmd_flags), ('wardrobe', cmd_wardrobe), ('selftest', cmd_selftest), ('photos', cmd_photos), ('map', cmd_map)]:
         q = sp.add_parser(n); q.add_argument('save'); q.set_defaults(f=f)
         if n == 'inventory': q.add_argument('--all', action='store_true')
+        if n in ('info', 'inventory'): q.add_argument('--player', metavar='NAME|ID', help='Recompia co-op world: whose bag')
         if n in ('photos', 'map'): q.add_argument('--export', metavar='DIR')
     q = sp.add_parser('collection'); q.add_argument('save'); q.set_defaults(f=cmd_collection)
     q.add_argument('kind', nargs='?', choices=list(ps.COLLECTION))
@@ -396,6 +418,7 @@ def main():
     q.add_argument('--out'); q.add_argument('--in-place', action='store_true')
     q.add_argument('--force', action='store_true', help='write in place even if an emulator is running')
     q.add_argument('--name')
+    q.add_argument('--player', metavar='NAME|ID', help='Recompia co-op world: whose name, bag and coins to edit')
     q.add_argument('--set-item', nargs=3, action='append', metavar=('SLOT', 'ITEMID', 'COUNT'))
     q.add_argument('--add-item', nargs=2, action='append', metavar=('ITEMID', 'COUNT'))
     q.add_argument('--friendship', nargs=2, action='append', metavar=('RESIDENT', 'VALUE'))

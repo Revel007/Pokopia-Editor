@@ -51,6 +51,11 @@ class ElidedLabel(QLabel):
         self.setToolTip(full if shown != self.full else '')
 
 
+def elide(widget, text, width):
+    """`text` cut with … to fit `width` pixels in the widget's font."""
+    return widget.fontMetrics().elidedText(text, Qt.ElideRight, width)
+
+
 def bullet_text(lines):
     """Short tips, one per line, each with a bullet."""
     return chr(10).join(f'•  {t}' for t in lines if t)

@@ -343,6 +343,11 @@ class App(QMainWindow):
         tcol.addWidget(self.h_title)
         tcol.addWidget(self.h_sub)
         lay.addLayout(tcol, 1)
+        # co-op worlds only: whose name, bag and coins the pages show
+        self.b_player = W.button('', T.G['people'], None)
+        self.b_player.setMenu(QMenu(self.b_player))
+        self.b_player.setStyleSheet('QPushButton::menu-indicator { width: 0; image: none; }')
+        self.b_player.hide()
         self.b_open = W.button('Open', T.G['open'], self.open_dialog, tip='Open another save (Ctrl+O)')
         self.b_undo = W.button('Undo', T.G['undo'], self.undo)
         self.b_redo = W.button('Redo', T.G['redo'], self.redo)
@@ -357,9 +362,10 @@ class App(QMainWindow):
         m.addAction(T.glyph_icon(T.G['refresh']), 'Reload from disk   F5', self.reload)
         self.b_savemenu.setMenu(m)
         self.b_savemenu.setStyleSheet('QPushButton::menu-indicator { width: 0; image: none; }')
-        for b in (self.b_open, self.b_undo, self.b_redo, self.b_save, self.b_savemenu):
+        for b in (self.b_player, self.b_open, self.b_undo, self.b_redo, self.b_save, self.b_savemenu):
             b.setProperty('big', 'true')
             b.setIconSize(QSize(18, 18))
+        lay.addWidget(self.b_player, 0, Qt.AlignVCenter)
         lay.addWidget(self.build_language_button(), 0, Qt.AlignVCenter)
         lay.addWidget(self.b_open, 0, Qt.AlignVCenter)
         lay.addSpacing(6)
@@ -368,6 +374,44 @@ class App(QMainWindow):
         lay.addSpacing(6)
         lay.addLayout(W.hbox(self.b_save, self.b_savemenu, spacing=2))
         return head
+
+    def show_player(self):
+        """The player button of a co-op world: whose name, bag and coins are shown, and a menu to pick another."""
+        s = self.save
+        me = s.player if s else None
+        self.b_player.setVisible(bool(me))
+        if not me:
+            return
+        self.b_player.setText(i18n.Raw(W.elide(self.b_player, s.common.player_name, 130) + '  ▾'))
+        self.b_player.setToolTip(f'Co-op player: whose name, bag and coins you edit\nWorld: {s.world.name}')
+        m = self.b_player.menu()
+        m.clear()
+        m.addAction('Edit the name, bag and coins of').setEnabled(False)
+        for p in s.world.players:
+            name = s.common.player_name if p is me else p.name
+            bag = f'{p.stacks} bag item{"s" if p.stacks != 1 else ""}' if p.bag is not None else 'no bag yet'
+            seen = f'played {p.seen:%d %b %Y, %H:%M}' if p.seen else ''
+            a = m.addAction(i18n.Raw('   ·   '.join(x for x in (name, i18n.tr(bag), i18n.tr(seen)) if x)))
+            a.setCheckable(True)
+            a.setChecked(p is me)
+            a.triggered.connect(lambda _=False, u=p.uuid: QTimer.singleShot(0, lambda: self.set_player(u)))
+
+    def set_player(self, uuid):
+        """Show another player of the open co-op world. Unsaved edits are saved or dropped first, as the user says."""
+        s = self.save
+        if not s or not s.player or s.player.uuid == uuid:
+            return self.show_player()
+        if s.edited:
+            box = QMessageBox(QMessageBox.Question, 'Unsaved edits', 'Save your edits before you switch the player?',
+                              QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel, self)
+            box.setDefaultButton(QMessageBox.Save)
+            r = box.exec()
+            if r != QMessageBox.Discard and (r != QMessageBox.Save or not self.save_inplace()):
+                return self.show_player()       # the menu had already ticked the other one
+        self.settings.setdefault('coop_players', {})[os.path.normcase(s.folder)] = uuid
+        self.load(s.folder, quiet=True)
+        if self.save.player:
+            self.toast(f'Now editing {self.save.common.player_name}', 'info')
 
     def build_language_button(self):
         """A globe with the language's own name, so it can be found by someone who does not read the current one."""
@@ -527,6 +571,7 @@ class App(QMainWindow):
             b.setToolTip(f'{what}: {label} ({key})' if label else f'{what} ({key})')
         for b in (self.b_undo, self.b_redo, self.b_save, self.b_savemenu):
             b.setVisible(bool(c))       # nothing to undo or save before a save is open
+        self.show_player()
         self.st_dot.setVisible(bool(c))
         if not c:
             self.st_state.setText('No save open')
@@ -541,7 +586,11 @@ class App(QMainWindow):
             pt = c.play_seconds
             self.side_name.setText(i18n.Raw(c.player_name) if c.player_name else 'Player')
             self.side_info.setText(f'{ps.fmt_playtime(pt) if pt is not None else "?"} played\n{len(c.villagers())} residents')
-        if self.emus:
+        if self.save and self.save.world:
+            self.st_emu.set(*(('●  Co-op server running', 'pillwarn') if self.emus else ('●  Co-op server stopped', 'pillok')))
+            self.st_emu.setToolTip('Stop it in the Recompia launcher before you edit: it saves over your changes.' if self.emus
+                                   else 'Safe to overwrite the save.')
+        elif self.emus:
             self.st_emu.set('●  ' + ', '.join(self.emus) + ' running', 'pillwarn')
             self.st_emu.setToolTip('Close the emulator before overwriting the save.')
         else:
@@ -610,8 +659,11 @@ class App(QMainWindow):
         elif kind == 'recipes':
             self.pages['Island Map'].recipes_loaded(key, result, err)
         elif kind == 'emu':
-            if result != self.emus:
+            if key == self.is_coop() and result is not None and result != self.emus:
                 self.emus = result
+                if result and key:
+                    self.toast('The co-op server is running.\nStop it in the Recompia launcher before you edit: '
+                               'it saves over your changes.', 'err')
                 self.pages['Overview'].dirty = True
                 self.update_chrome()
                 if self.current == 'Overview':
@@ -637,7 +689,11 @@ class App(QMainWindow):
         self.run_bg('album', self.save.folder, work)
 
     def check_emulators(self):
-        self.run_bg('emu', None, px.running_emulators)
+        coop = self.is_coop()
+        self.run_bg('emu', coop, px.running_coop_servers if coop else px.running_emulators)
+
+    def is_coop(self):
+        return bool(self.save and self.save.world)
 
     def on_app_state(self, state):
         if state != Qt.ApplicationActive:
@@ -664,6 +720,7 @@ class App(QMainWindow):
         c = self.save.common
         try:
             fn()
+            c.check()
         except (ValueError, ps.FormatError) as ex:
             c.rollback()
             self.toast(str(ex), 'err')
@@ -757,11 +814,15 @@ class App(QMainWindow):
         return True
 
     def load(self, d, quiet=False):
+        coop = self.is_coop()
         try:
-            self.save = ps.SaveFolder(d)
+            self.save = ps.SaveFolder(d, self.settings.get('coop_players', {}).get(os.path.normcase(os.path.abspath(d))))
         except Exception as ex:
             QMessageBox.critical(self, 'Cannot open', str(ex))
             return
+        if coop != self.is_coop():      # another program matters now: the co-op server, or an emulator
+            self.emus = []
+            self.check_emulators()
         # islands are read again from disk for the newly opened save
         for k in [k for k in self.map_cache if os.path.normcase(k[0]) == os.path.normcase(self.save.folder)]:
             del self.map_cache[k]
@@ -796,14 +857,19 @@ class App(QMainWindow):
             t, _ = self.save.write(out_folder=d)
         except Exception as ex:
             return QMessageBox.critical(self, 'Not written', str(ex))
-        self.toast(f'Written and verified: {t}\nCopy its contents over the live save when the emulator is closed.')
+        self.toast(f'Written and verified: {t}' if self.is_coop() else
+                   f'Written and verified: {t}\nCopy its contents over the live save when the emulator is closed.')
 
     def save_inplace(self):
+        """Returns True when the edits were written."""
         if not self.need():
             return
         if not self.save.edited:
             return self.toast('Nothing to save.', 'info')
-        self.emus = px.running_emulators()
+        if self.server_blocks('Not saved'):
+            return
+        if not self.is_coop():
+            self.emus = px.running_emulators()
         if self.emus and QMessageBox.warning(
                 self, 'Emulator running', f'{", ".join(self.emus)} is running.\n\nIf the game is open it will overwrite '
                 'this file the next time it saves, and may not notice the change at all. Close it first.\n\nWrite anyway?',
@@ -814,9 +880,23 @@ class App(QMainWindow):
         try:
             t, b = self.save.write(in_place=True)
         except Exception as ex:
-            return QMessageBox.critical(self, 'Not written', str(ex))
+            QMessageBox.critical(self, 'Not written', str(ex))
+            return
         self.load(t, quiet=True)
         self.toast(f'Saved and verified.\nBackup of the previous save: {b}')
+        return True
+
+    def server_blocks(self, title):
+        """A co-op world is never written while its server runs: the server keeps its own copy and saves over ours."""
+        if not self.is_coop():
+            return False
+        self.emus = px.running_coop_servers()
+        self.update_chrome()
+        if self.emus:
+            QMessageBox.warning(self, title, 'The co-op server is running and would save over your changes.\n\n'
+                                'Press Stop server in the Recompia launcher, then try again. If the world changed '
+                                'meanwhile, press F5 and make the edits again.')
+        return bool(self.emus)
 
     def closeEvent(self, e):
         if self.discard_ok():

@@ -8,6 +8,7 @@ block id 349 (sea water), are own findings from a real save.
 """
 import array, datetime, glob, io, os, re, shutil, struct, subprocess, sys, unicodedata, zlib
 import pokopia_save as ps
+import pokopia_world as pw
 
 try:
     from PIL import Image
@@ -453,7 +454,7 @@ def list_backups(root=None):
         e = dict(path=p, name=name, when=datetime.datetime.fromtimestamp(os.path.getmtime(f)), made=made,
                  player='?', items=0, residents=0, playtime=None, error='')
         try:
-            c = ps.CommonSave(f)
+            c = ps.SaveFolder(p).common
             e.update(player=c.player_name, items=len(c.filled_slots()), residents=len(c.villagers()), playtime=c.play_seconds)
         except Exception as ex:
             e['error'] = str(ex)
@@ -465,12 +466,13 @@ def list_backups(root=None):
 def create_backup(folder, root=None, tag='manual'):
     root = root or ps.default_backup_root()
     ts = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
+    ts += pw.backup_name(folder)
     dst = os.path.join(root, f'{tag}_{ts}')
     n = 1
     while os.path.exists(dst):
         n += 1
         dst = os.path.join(root, f'{tag}_{ts}_{n}')
-    shutil.copytree(folder, dst)
+    pw.copy_save(folder, dst)
     return dst
 
 
@@ -496,12 +498,17 @@ def restore_backup(backup, live, root=None, safety=True):
     ps.SaveFolder(backup)  # must be a readable save
     if not os.path.isdir(live):
         raise ValueError('Save folder does not exist')
+    was, now = pw.World.find(backup), pw.World.find(live)
+    if was and not now:
+        raise ValueError('This backup is from a co-op world, where the bag is not part of the save. Open that world to restore it')
     safety = create_backup(live, root, 'before_restore') if safety else None
     staging, old = live + '.restore_tmp', live + '.old_tmp'
     for p in (staging, old):
         if os.path.exists(p):
             raise ValueError(f'Leftover folder from an earlier restore: {p}')
     shutil.copytree(backup, staging)
+    if was and now.root:                # the players go back beside the save, where the server reads them
+        shutil.rmtree(os.path.join(staging, pw.SERVER_DIR), ignore_errors=True)
     os.rename(live, old)
     try:
         os.rename(staging, live)
@@ -510,6 +517,8 @@ def restore_backup(backup, live, root=None, safety=True):
         shutil.rmtree(staging, ignore_errors=True)
         raise
     shutil.rmtree(old, ignore_errors=True)
+    if was and now.root:
+        pw.copy_players(was.dir, now.dir)
     ps.SaveFolder(live)  # verify
     return safety
 
@@ -595,7 +604,8 @@ def _walk_for_saves(root, max_depth=8):
             yield dp
         if dp.count(os.sep) - base >= max_depth:
             dirs[:] = []
-        dirs[:] = [d for d in dirs if d not in ('G00', 'B00', 'S00') and not d.startswith('.')]
+        dirs[:] = [d for d in dirs if d not in ('G00', 'B00', 'S00', pw.SERVER_DIR) and not d.startswith('.')
+                   and '.work.' not in d]       # a co-op world: not the server's own backups and half-written saves
 
 
 def _drives():
@@ -684,6 +694,13 @@ def recompia_saves():
             if os.path.isdir(os.path.join(f, 'G00')):
                 out.append((f, n))
     return out
+
+
+def recompia_worlds():
+    """Save folders of the co-op worlds the Recompia launcher keeps: world-servers\\<world>\\account\\<account>."""
+    bases = [os.path.join(b, 'org.pkp-recomp.launcher') for b in _data_bases()] + recompia_dirs()
+    return [f for b in bases for f in glob.glob(os.path.join(glob.escape(b), 'world-servers', '*', 'account', '*'))
+            if '.work.' not in os.path.basename(f) and os.path.isdir(os.path.join(f, 'G00'))]
 
 
 # Save folders the user picked by hand (found like the others from then on) and ones they removed from the list.
@@ -792,6 +809,8 @@ def find_saves(extra_roots=(), defaults=True, hidden=False):
         cands.append((os.path.join(root, TITLE_ID, 'save'), 'NXNative', ''))   # macOS (AlexanderGatesDev, CREDITS.md)
     for f, account in recompia_saves() if defaults else ():
         cands.append((f, 'Recompia', account[-8:]))
+    for f in recompia_worlds() if defaults else ():
+        cands.append((f, 'Co-op', ''))
     for f in REMEMBERED_SAVES if defaults else ():
         cands.append((f, emulator_from_path(f), ''))
     for root in extra_roots:
@@ -810,7 +829,10 @@ def find_saves(extra_roots=(), defaults=True, hidden=False):
         if not h or not h[0]:
             continue
         mtime = os.path.getmtime(os.path.join(folder, 'G00', 'CMNDAT.BIN'))
-        out.append(dict(folder=os.path.normpath(folder), emulator=emu, profile=profile,
+        world = pw.World.find(folder)
+        if world:
+            emu, profile = 'Co-op', world.name
+        out.append(dict(folder=os.path.normpath(folder), emulator=emu, profile=profile, coop=bool(world),
                         saved=datetime.datetime.fromtimestamp(mtime), supported=h[1] in ps.LAYOUTS,
                         game=ps.LAYOUTS[h[1]].game if h[1] in ps.LAYOUTS else '', remembered=key in remembered))
     out.sort(key=lambda e: e['saved'], reverse=True)
@@ -821,8 +843,9 @@ def default_save(source='emulator'):
     """The most recently saved supported save from an emulator ('emulator') or Recompia ('recompia'), falling back
     to the other kind, or None."""
     rows = [e for e in find_saves() if e['supported']]
-    mine = [e for e in rows if (e['emulator'] == 'Recompia') == (source == 'recompia')]
-    return next((e['folder'] for e in mine + rows), None)
+    own = [e for e in rows if not e['coop']]        # a co-op world only opens when it is picked
+    mine = [e for e in own if (e['emulator'] == 'Recompia') == (source == 'recompia')]
+    return next((e['folder'] for e in mine + own + rows), None)
 
 
 # ---------------------------------------------------------------- emulator check
@@ -858,6 +881,20 @@ def mac_emulators():
         return []
     names = {os.path.basename(line.strip()).lower() for line in r.stdout.splitlines()}
     return sorted(n for n in names if n.startswith(EMULATORS + ('nxnative',)))
+
+
+def running_coop_servers():
+    """['recompia-server'] while a Recompia co-op server runs on this PC."""
+    try:
+        if sys.platform == 'win32':
+            r = subprocess.run(['tasklist', '/FO', 'CSV', '/NH'], capture_output=True, text=True, timeout=8,
+                               creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        else:
+            r = subprocess.run(['ps', '-A', '-o', 'comm='], capture_output=True, text=True, errors='replace', timeout=8)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    names = (os.path.basename(line.split('","')[0].strip('" ')).lower() for line in r.stdout.splitlines())
+    return ['recompia-server'] if any(n.startswith('recompia-server') for n in names) else []
 
 
 def running_emulators():
