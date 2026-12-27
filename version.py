@@ -3,7 +3,7 @@
 Bump this before building a release; the GitHub release tag should be v<VERSION>.
 Rewrite WHATS_NEW for each release: it is shown once, the first time that version is opened.
 WHATS_NEW_PAGE is the page its button opens (None for no button)."""
-VERSION = (1, 15, 0)
+VERSION = (1, 16, 0)
 VERSION_STR = '.'.join(map(str, VERSION))
 
 WHATS_NEW = [
