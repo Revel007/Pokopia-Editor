@@ -93,8 +93,9 @@ def _hint_parts(strings):
     return out
 
 
-def set_language(code):
-    """Load a language; an unknown one means English. Texts already on screen stay until the window is built again."""
+def set_language(code, qt=True):
+    """Load a language; an unknown one means English. Texts already on screen stay until the window is built again.
+    qt=False: only tr() is needed (launcher/backend, which has no Qt)."""
     global LANG
     LANG = code if code in {c for c, _ in available()} else ENGLISH
     _exact.clear(), _lower.clear(), _templates.clear(), _cache.clear(), _shown.clear()
@@ -120,8 +121,10 @@ def set_language(code):
         _templates.sort(key=lambda t: -t[0])    # the most specific one first
         for k, v in _exact.items():
             _lower.setdefault(k.lower(), v)
-        install()
-    _qt_translations()
+        if qt:
+            install()
+    if qt:
+        _qt_translations()
 
 
 def _qt_translations():

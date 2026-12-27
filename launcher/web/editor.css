@@ -1,0 +1,137 @@
+/* Pokopia Editor in the Recompia launcher. Colours, fonts and controls are the launcher's (its tokens.css and controls.css). */
+.pe {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  background: none;
+}
+
+.pe-work {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pe-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: var(--target-min);
+}
+
+.pe-gap {
+  flex: 1;
+}
+
+.pe-named {
+  color: var(--dim);
+}
+
+.pe-bar .select {
+  flex: 0 1 210px;
+}
+
+.pe-bar .slider input[type="range"] {
+  width: clamp(90px, 14vw, 260px);
+}
+
+.pe-bar .slider output {
+  min-width: 84px;
+  white-space: nowrap;
+}
+
+.pe-map {
+  position: relative;
+  flex: 1;
+  min-height: 240px;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.pe-map canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.pe-3d {
+  cursor: grab;
+  touch-action: none;
+}
+
+.pe-3d:active {
+  cursor: grabbing;
+}
+
+.pe-3d:focus-visible,
+.pad-nav .pe-3d:focus {
+  outline-offset: -3px;
+}
+
+.pe-names {
+  pointer-events: none;
+  font-family: var(--font);
+}
+
+.pe-panel {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: min(330px, calc(100% - 20px));
+  max-height: calc(100% - 20px);
+  padding: 12px 16px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl, 0);
+  background: var(--surface);
+}
+
+.pe-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 42px;
+}
+
+.pe-row .slider input[type="range"] {
+  width: 110px;
+}
+
+.pe-help {
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  color: var(--dim);
+  font-size: var(--text-detail);
+}
+
+.pe-cover {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  cursor: wait;
+}
+
+.pe-load {
+  display: grid;
+  gap: 14px;
+  justify-items: center;
+  width: min(420px, 80%);
+  text-align: center;
+}
+
+.pe-load .bar {
+  width: 100%;
+}
+
+/* the launcher marks its picture of older editors; here the control itself is marked */
+.pad-nav .ed-stage.pe:focus-within {
+  box-shadow: none;
+}

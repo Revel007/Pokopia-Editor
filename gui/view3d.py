@@ -41,12 +41,13 @@ from gui import bg
 import pokopia_island as pi
 from gui import mesh3d as m3
 from gui import models3d as md
+from gui import scene3d as s3
 
 HERE = getattr(sys, '_MEIPASS', None) or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHADERS = os.path.join(HERE, 'data', 'shaders')
 
 DONE, PART = 1, 2           # a full build finished, an update of some chunks finished
-LAYERS = 3 * 256            # texture array: top, side, bottom for up to 255 block kinds (slot 0 = plain grey)
+LAYERS = s3.LAYERS
 SHADOW = 4096               # shadow map size (View3D.shadow_size, less for a small scene)
 FRAME_SIZE = 3 * 64 + 8 * 16
 GHOST = struct.Struct('<6f8B')   # edit preview box: lower corner, size, fill rgba, edge rgba
@@ -59,16 +60,6 @@ FS = QRhiShaderResourceBinding.StageFlag.FragmentStage
 def _lin(c):
     """sRGB 0-255 to linear 0-1."""
     return tuple((v / 255.0) ** 2.2 for v in c)
-
-
-def _paint_base(bid, faces):
-    """(1 for a block that takes paint else 0, paint blend 0-200): the blend picks the game's shade for the block from
-    its side texture (pokopia_island.paint_blend: dark, mid or light block). Building blocks (walls, floors,
-    pillars) keep a paint colour 1-18 in cell bits 11-15."""
-    if not faces or not pi.takes_paint(bid):
-        return 0, 0
-    lum, contrast = m3.paint_stats(faces[1])
-    return 255, round(pi.paint_blend(lum, contrast) * 100)
 
 
 _SHADER_CACHE = {}
@@ -318,7 +309,7 @@ class View3D(QRhiWidget):
         self._slots = {}                 # block id -> texture slot
         self._new_tex = []               # (slot, (top, side, bottom)) waiting for upload
         self._all_tex = []               # every texture made, to upload again if the GPU resources are remade
-        self._lut = bytearray(2048 * 4 * 4)
+        self._lut = s3.new_lut()
         self._lut_dirty = True
         self._geo_dirty = False
         self._counts = (0, 0)
@@ -341,7 +332,6 @@ class View3D(QRhiWidget):
         self.msg.setStyleSheet('background: rgba(10,16,24,0.82); color: #e9eff5; border-radius: 10px; padding: 6px 12px;')
         self.msg.setAttribute(Qt.WA_TransparentForMouseEvents)
         self.msg.hide()
-        self._init_lut()
 
     # ------------------------------------------------------------------ scene
     def set_island(self, isl, zone=None):
@@ -410,7 +400,7 @@ class View3D(QRhiWidget):
                 batch.append(m)
                 for b in m.bids - known:
                     known.add(b)
-                    texs[b] = tuple(im.convert('RGBA').tobytes() for im in m3.block_faces(b))
+                    texs[b] = s3.block_textures(b)
                 if time.perf_counter() - t0 > 0.06 and n + 1 < len(order):
                     bg.emit(self._bridge.meshed, gen, batch, texs, 0)
                     batch, texs, t0 = [], {}, time.perf_counter()
@@ -582,7 +572,8 @@ class View3D(QRhiWidget):
             self._slots[b] = slot
             if slot:
                 self._new_tex.append((slot, faces))
-            self._lut_set(b, slot, *_paint_base(b, faces))
+            s3.lut_set(self._lut, b, slot, *s3.paint_base(b, faces))
+            self._lut_dirty = True
         for m in batch:
             if m.version >= self._cver.get(m.ci, 0):
                 self.meshes[m.ci] = m
@@ -591,32 +582,6 @@ class View3D(QRhiWidget):
             self.loading = False
             self.msg.hide()
         self.update()
-
-    # ------------------------------------------------------------------ look-up table
-    def _init_lut(self):
-        from gui import maprender as mr
-        lut = self._lut
-        for bid in range(2048):
-            kind = pi.block_kind(bid)
-            if kind == pi.K_LIQUID:
-                sh, dp = mr.LIQUID_STYLE.get(bid, mr.LIQUID_STYLE[389])
-                o1, o2 = (2048 + bid) * 4, (4096 + bid) * 4
-                lut[o1:o1 + 4] = bytes(sh) + b'\xff'
-                lut[o2:o2 + 4] = bytes(dp) + b'\xff'
-        # row 3: the game's shades of each paint colour (sRGB) for painted blocks: column 3 at n, column 4 at 32 + n
-        for n in pi.PAINT_MID:
-            for x, v in ((n, pi.PAINT_MID[n]), (32 + n, pi.PAINT_DEEP[n])):
-                o = (3 * 2048 + x) * 4
-                lut[o:o + 4] = bytes(pi._rgb(v)) + b'\xff'
-        self._lut_dirty = True
-
-    def _lut_set(self, bid, slot, paint_base=0, blend=0):
-        """Row 0: the block's texture layer; in blue its paint blend (0 dark .. 100 mid .. 200 light block), in alpha
-        255 when it takes paint (0: it does not)."""
-        o = bid * 4
-        layer = slot * 3
-        self._lut[o:o + 4] = bytes((layer & 255, layer >> 8, blend, paint_base))
-        self._lut_dirty = True
 
     # ------------------------------------------------------------------ camera helpers
     def fit(self, now=False):
@@ -1246,12 +1211,7 @@ class View3D(QRhiWidget):
             rub.uploadTexture(r['cap'], QRhiTextureUploadDescription(QRhiTextureUploadEntry(0, 0, sub)))
         if self._heights_dirty and self.isl:
             self._heights_dirty = False
-            isl = self.isl
-            x0, z0, x1, z1 = self.zone.box
-            w, d = min(2048, x1 - x0 + 1), min(2048, z1 - z0 + 1)
-            from gui.maprender import _region_bytes
-            px, pz = x0 - isl.x0, z0 - isl.z0
-            data = bytes(_region_bytes(isl.floor_h, isl.width, px, pz, px + w, pz + d))
+            data, w, d = s3.ground_heights(self.isl, self.zone)
             sub = QRhiTextureSubresourceUploadDescription(data)
             sub.setSourceSize(QSize(w, d))
             rub.uploadTexture(r['heights'], QRhiTextureUploadDescription(QRhiTextureUploadEntry(0, 0, sub)))

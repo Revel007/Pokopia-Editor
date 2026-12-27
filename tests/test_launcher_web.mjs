@@ -1,0 +1,52 @@
+// The launcher version's page without a page: camera, messages.   node --test tests/test_launcher_web.mjs
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Camera, daylight, invert, lightMatrix, mul, transform } from '../launcher/web/camera.js';
+
+const near = (a, b, e = 1e-6) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < e, `${a} is not ${b}`));
+
+test('a matrix and its inverse', () => {
+  const c = new Camera();
+  near(mul(c.matrix(1.7), invert(c.matrix(1.7))), [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], 1e-5);
+  assert.equal(invert(new Float64Array(16)), null);
+});
+
+test('the camera looks at its target and comes to rest at its goal', () => {
+  const c = new Camera();
+  c.set({ target: [10, 20, 30], dist: 50, pitch: 9 });
+  let n = 0;
+  while (c.step(1 / 60)) assert.ok(++n < 1000);
+  assert.deepEqual([c.target, c.dist, c.pitch, c.goal], [[10, 20, 30], 50, 1.53, null]);
+  const p = transform(c.matrix(1), c.target);
+  near([p[0] / p[3], p[1] / p[3]], [0, 0]);
+});
+
+test('zooming in goes towards the point, zooming out keeps the target', () => {
+  const c = new Camera();
+  c.set({ target: [0, 0, 0], dist: 100 }, true);
+  c.zoom(1, [100, 0, 0]);
+  near([c.goal.dist, c.goal.target[0]], [82, 18]);
+  c.zoom(-1, [100, 0, 0]);
+  near([c.goal.dist, c.goal.target[0]], [100, 18]);
+});
+
+test('the shadow picture holds the whole area at every hour', () => {
+  for (const hour of [6, 10.5, 12.5, 19]) {
+    const m = lightMatrix(daylight(hour).sun, 448, 384);
+    for (const p of [[0, 0, 0], [448, 128, 384], [448, 0, 0], [0, 128, 384]]) assert.ok(transform(m, p).slice(0, 3).every((v) => Math.abs(v) <= 1.0001));
+  }
+});
+
+test('messages and pieces', async () => {
+  const { readMessage, Pieces } = await import('../launcher/web/editor.js');
+  const enc = new TextEncoder();
+  assert.deepEqual(readMessage(enc.encode('J{"t":"ready"}').buffer), { t: 'ready' });
+  assert.equal(readMessage(enc.encode('Fxx')), null);
+  assert.equal(readMessage(enc.encode('J{')), null);
+  const head = enc.encode('{"scene":2,"name":"a","at":2,"size":4}');
+  const m = readMessage(new Uint8Array([66, head.length, 0, 0, 0, ...head, 7, 8]));
+  assert.deepEqual([m.t, m.scene, [...m.bytes]], ['data', 2, [7, 8]]);
+  const p = new Pieces();
+  assert.equal(p.add(m), null);
+  assert.deepEqual([...p.add({ ...m, at: 0, bytes: new Uint8Array([5, 6]) })], [5, 6, 7, 8]);
+});
