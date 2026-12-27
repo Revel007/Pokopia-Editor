@@ -2113,6 +2113,16 @@
   "Load": "Charger",
   "No presets yet": "Aucun sac enregistré",
   "Loading replaces the whole bag": "Le chargement remplace tout le sac",
-  "not a bag preset": "ce n’est pas un sac enregistré"
+  "not a bag preset": "ce n’est pas un sac enregistré",
+  "Controller: A click, X right-click, X + right stick zoom": "Manette : A clic, X clic droit, X + stick droit zoom",
+  "Build": "Construire",
+  "Only whole items": "Objets entiers seulement",
+  "Quest-only items": "Objets de quêtes",
+  "Same height only": "Même hauteur seulement",
+  "Brush size": "Taille du pinceau",
+  "Higher": "Plus haut",
+  "Kinds": "Types",
+  "That blueprint is gone.": "Ce plan n’existe plus.",
+  "Nothing would be left": "Il ne resterait rien"
  }
 }

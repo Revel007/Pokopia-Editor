@@ -1049,6 +1049,12 @@ class Island:
         if struct.unpack_from('<II', blob, 0) != (ps.MAGIC, self.L.version) or zlib.decompress(blob[HEADER:length]) != self.d:
             raise ps.FormatError(f'Re-encoded {self.name} failed validation, nothing written')
 
+    def written(self):
+        """The file holds this state now: there is nothing left to save, and nothing to undo."""
+        with open(self.path, 'rb') as f:
+            self.original = f.read()
+        self._undo, self._redo, self._op = [], [], []
+
     def changed_on_disk(self):
         try:
             with open(self.path, 'rb') as f:

@@ -2110,6 +2110,16 @@
   "Load": "Cargar",
   "No presets yet": "Aún no hay bolsas guardadas",
   "Loading replaces the whole bag": "Al cargar se reemplaza toda la bolsa",
-  "not a bag preset": "no es una bolsa guardada"
+  "not a bag preset": "no es una bolsa guardada",
+  "Controller: A click, X right-click, X + right stick zoom": "Mando: A clic, X clic derecho, X + stick derecho zoom",
+  "Build": "Construir",
+  "Only whole items": "Solo objetos enteros",
+  "Quest-only items": "Objetos de misiones",
+  "Same height only": "Solo a la misma altura",
+  "Brush size": "Tamaño del pincel",
+  "Higher": "Más alto",
+  "Kinds": "Tipos",
+  "That blueprint is gone.": "Ese plano ya no existe.",
+  "Nothing would be left": "No quedaría nada"
  }
 }

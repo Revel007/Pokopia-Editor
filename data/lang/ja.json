@@ -2118,6 +2118,16 @@
   "Load": "読み込む",
   "No presets yet": "プリセットはまだありません",
   "Loading replaces the whole bag": "読み込むとバッグ全体が置き換わります",
-  "not a bag preset": "バッグのプリセットではありません"
+  "not a bag preset": "バッグのプリセットではありません",
+  "Controller: A click, X right-click, X + right stick zoom": "コントローラー：Aでクリック、Xで右クリック、X＋右スティックでズーム",
+  "Build": "建てる",
+  "Only whole items": "全体が入るアイテムのみ",
+  "Quest-only items": "クエスト専用アイテム",
+  "Same height only": "同じ高さのみ",
+  "Brush size": "ブラシの大きさ",
+  "Higher": "高く",
+  "Kinds": "種類",
+  "That blueprint is gone.": "その設計図はもうありません。",
+  "Nothing would be left": "何も残りません"
  }
 }

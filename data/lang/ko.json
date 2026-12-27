@@ -2110,6 +2110,16 @@
   "Load": "불러오기",
   "No presets yet": "아직 프리셋이 없습니다",
   "Loading replaces the whole bag": "불러오면 가방 전체가 바뀝니다",
-  "not a bag preset": "가방 프리셋이 아닙니다"
+  "not a bag preset": "가방 프리셋이 아닙니다",
+  "Controller: A click, X right-click, X + right stick zoom": "컨트롤러: A 클릭, X 우클릭, X + 오른쪽 스틱 확대/축소",
+  "Build": "짓기",
+  "Only whole items": "전부 들어간 아이템만",
+  "Quest-only items": "퀘스트 전용 아이템",
+  "Same height only": "같은 높이만",
+  "Brush size": "브러시 크기",
+  "Higher": "더 높게",
+  "Kinds": "종류",
+  "That blueprint is gone.": "그 청사진은 더 이상 없습니다.",
+  "Nothing would be left": "아무것도 남지 않습니다"
  }
 }

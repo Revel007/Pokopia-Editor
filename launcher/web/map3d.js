@@ -1,6 +1,6 @@
 // Draws one area of an island with WebGL 2: the buffers of launcher/backend/scene.py, with the shaders and in the order of the
 // editor's own 3D view (gui/view3d.py). Draws only when something moved.
-import { Camera, daylight, invert, lightMatrix, mul, transform } from './camera.js';
+import { Camera, daylight, invert, lightMatrix, mul, sight, transform } from './camera.js';
 import { SHADERS } from './shaders.js';
 
 const UNITS = { lut: 1, tex: 2, shadowMap: 3, heights: 4, modelTex: 5, atlas: 6, capLayer: 7 };
@@ -12,6 +12,8 @@ const BOX = [[0, 3, 'f', 0], [1, 3, 'f', 12], [2, 4, 'c', 24], [3, 1, 'u', 28]];
 const CARD = [[0, 3, 'f', 0], [1, 2, 'f', 12], [2, 4, 'f', 20], [3, 4, 'c', 36], [4, 1, 'u', 40]];
 const VERTEX = [[0, 3, 'f', 0], [1, 4, 'c', 12], [2, 2, 'f', 16], [3, 1, 'u', 24]];
 const INSTANCE = [[4, 3, 'f', 0], [5, 2, 'f', 12], [6, 4, 'c', 20], [7, 4, 'c', 24], [8, 4, 'c', 28], [9, 4, 'c', 32]];
+const GHOST = [[0, 3, 'f', 0], [1, 3, 'f', 12], [2, 4, 'c', 24], [3, 4, 'c', 28]];
+const GHOST_SIZE = 32;
 // how far away a pixel is, as a colour: what the pointer is over (Map3D.pointAt)
 const DEPTH = `${SHADERS['terrain.frag'].split('in vec3 v_uvl')[0]}in vec3 v_pos;
 out vec4 colour;
@@ -83,6 +85,7 @@ export class Map3D {
   makePrograms() {
     const { gl } = this, P = {};
     for (const n of ['sky', 'terrain', 'ocean', 'water', 'shadow', 'boxes', 'boxshadow', 'cards', 'cap', 'models', 'modelshadow']) P[n] = this.program(n);
+    for (const n of ['ghost', 'ghostx']) P[n] = this.program(n, 'ghost');
     for (const n of ['terrain', 'water', 'boxes', 'models']) P[`${n}Depth`] = this.program(n, n, DEPTH);
     for (const [name, p] of Object.entries(P)) {        // asked for only now, so the driver can build them side by side
       if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) {
@@ -137,65 +140,14 @@ export class Map3D {
     const { gl } = this;
     if (!this.programs) this.makePrograms();
     this.dropScene();
-    const s = { info, textures: [], buffers: [], arrays: [] };
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    const flat = (name, inner, w, h, format, bytes, min = gl.NEAREST, mag = gl.NEAREST) => {
-      s.textures.push(this.texture(name, gl.TEXTURE_2D, min, mag, gl.CLAMP_TO_EDGE));
-      gl.texImage2D(gl.TEXTURE_2D, 0, inner, w, h, 0, format, gl.UNSIGNED_BYTE, bytes);
-    };
-    const layers = (name, size, count, bytes) => {
-      s.textures.push(this.texture(name, gl.TEXTURE_2D_ARRAY, gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR, gl.REPEAT));
-      gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.SRGB8_ALPHA8, size, size, count, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
-      gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
-    };
-    flat('lut', gl.RGBA8, 2048, 4, gl.RGBA, data.lut);
-    flat('heights', gl.R8, info.size[0], info.size[1], gl.RED, data.heights);
-    flat('capLayer', gl.RG8, 1, 1, gl.RG, new Uint8Array(2));
-    s.lid = s.textures.at(-1);
-    flat('atlas', gl.SRGB8_ALPHA8, info.atlas_size, info.atlas_size, gl.RGBA, null, gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, info.atlas_size, info.atlas_rows, gl.RGBA, gl.UNSIGNED_BYTE, data.atlas);
-    gl.generateMipmap(gl.TEXTURE_2D);
-    layers('tex', info.block_size, info.block_layers, data.block_textures);
-    if (info.draws.length) layers('modelTex', info.model_size, info.model_layers, data.model_textures);
-    const buffer = (bytes, target = gl.ARRAY_BUFFER) => {
-      const b = gl.createBuffer();
-      s.buffers.push(b);
-      gl.bindBuffer(target, b);
-      gl.bufferData(target, bytes, gl.STATIC_DRAW);
-      return b;
-    };
-    /** parts: [buffer, bytes per element, first byte, 1 when per instance, [place, count, type, offset]...] */
-    const array = (parts, indices = null) => {
-      const a = gl.createVertexArray();
-      s.arrays.push(a);
-      gl.bindVertexArray(a);
-      for (const [b, stride, from, per, fields] of parts) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, b);
-        for (const [at, n, type, offset] of fields) {
-          gl.enableVertexAttribArray(at);
-          if (type === 'u') gl.vertexAttribIPointer(at, n, gl.UNSIGNED_INT, stride, from + offset);
-          else gl.vertexAttribPointer(at, n, type === 'f' ? gl.FLOAT : gl.UNSIGNED_BYTE, type === 'c', stride, from + offset);
-          gl.vertexAttribDivisor(at, per);
-        }
-      }
-      if (indices) gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
-      gl.bindVertexArray(null);
-      return a;
-    };
-    const { strides } = info;
-    const plain = (bytes, stride, fields) => ({ array: array([[buffer(bytes), stride, 0, 1, fields]]), count: bytes.length / stride });
-    s.blocks = plain(data.blocks, 8, FACE);
-    s.water = plain(data.water, 8, FACE);
-    s.boxes = plain(data.boxes, strides.box, BOX);
-    s.cards = plain(data.cards, strides.card, CARD);
-    s.models = [];
-    if (info.draws.length) {
-      const vertices = buffer(data.model_vertices), instances = buffer(data.instances), indices = buffer(data.model_indices, gl.ELEMENT_ARRAY_BUFFER);
-      const model = (first, count, base, from, n) => ({ first: first * 4, count, n,
-        array: array([[vertices, strides.vertex, base * strides.vertex, 0, VERTEX], [instances, strides.instance, from, 1, INSTANCE]], indices) });
-      for (const [f, n, b, lf, ln, lb, from, count] of info.draws) s.models.push([model(f, n, b, from, count), model(lf, ln, lb, from, count)]);
-    }
-    this.scene = s;
+    const s = this.scene = { info, textures: {}, parts: {}, chunks: new Map(), sets: [], models: [], ghosts: null, marks: null };
+    this.flat('capLayer', gl.RG8, 1, 1, gl.RG, new Uint8Array(2));
+    this.flat('atlas', gl.SRGB8_ALPHA8, info.atlas_size, info.atlas_size, gl.RGBA, null, gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR);
+    // room for every kind of block: ones that are not on the island yet come later (change)
+    s.textures.tex = this.texture('tex', gl.TEXTURE_2D_ARRAY, gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR, gl.REPEAT);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1 + Math.log2(info.block_size), gl.SRGB8_ALPHA8, info.block_size, info.block_size, info.max_layers);
+    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, info.block_size, info.block_size, 3, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(info.block_size ** 2 * 12).map((_, i) => (i % 4 === 3 ? 255 : 150)));
+    this.change(info, data);
     this.lidCut = ALL;
     if (!keepCamera) this.fit(true);
     this.lightChanged();
@@ -203,13 +155,117 @@ export class Map3D {
     if (gl.getError() === gl.OUT_OF_MEMORY) throw new Error('out of graphics memory');
   }
 
+  /** What is new or different on the island: any part of what setScene gets. */
+  change(info, data) {
+    const { gl, scene: s } = this;
+    if (!s) return;
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    if (data.lut) this.flat('lut', gl.RGBA8, 2048, 4, gl.RGBA, data.lut);
+    if (data.heights) this.flat('heights', gl.R8, ...s.info.size, gl.RED, data.heights);
+    if (data.block_textures) {
+      gl.activeTexture(gl.TEXTURE0 + UNITS.tex);
+      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, info.first_layer, s.info.block_size, s.info.block_size, info.layers, gl.RGBA, gl.UNSIGNED_BYTE, data.block_textures);
+      gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+    }
+    let at = 0, wet = 0;
+    for (const [id, n, w] of info.chunks ?? []) {
+      this.drop(s.chunks.get(id));
+      s.chunks.set(id, { blocks: this.plain(data.blocks.subarray(at, at += n * 8), 8, FACE), water: this.plain(data.water.subarray(wet, wet += w * 8), 8, FACE) });
+    }
+    if (info.models) this.addModels(info.models, data);
+    if (info.draws) {
+      const { strides } = s.info;
+      for (const k of ['boxes', 'cards', 'instances']) this.drop(s.parts[k]);
+      for (const m of s.models) gl.deleteVertexArray(m[0].array), gl.deleteVertexArray(m[1].array);
+      s.parts.boxes = this.plain(data.boxes, strides.box, BOX);
+      s.parts.cards = this.plain(data.cards, strides.card, CARD);
+      const instances = this.buffer(data.instances);
+      s.parts.instances = { buffer: instances };
+      const model = (set, first, count, base, from, n) => ({ set, first: first * 4, count, n,
+        array: this.array([[set.vertices, strides.vertex, base * strides.vertex, 0, VERTEX], [instances, strides.instance, from, 1, INSTANCE]], set.indices) });
+      s.models = info.draws.map(([k, f, n, b, lf, ln, lb, from, count]) => [model(s.sets[k], f, n, b, from, count), model(s.sets[k], lf, ln, lb, from, count)]);
+      if (data.cards.length) {
+        gl.activeTexture(gl.TEXTURE0 + UNITS.atlas);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, s.info.atlas_size, info.atlas_rows, gl.RGBA, gl.UNSIGNED_BYTE, data.atlas);
+        gl.generateMipmap(gl.TEXTURE_2D);
+      }
+    }
+    this.shadowOld = true;
+    this.draw();
+  }
+
+  /** The models of items that were not on the island before, with their own textures. */
+  addModels({ set, size, layers }, data) {
+    const { gl, scene: s } = this;
+    const texture = this.texture('modelTex', gl.TEXTURE_2D_ARRAY, gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR, gl.REPEAT);
+    gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.SRGB8_ALPHA8, size, size, layers, 0, gl.RGBA, gl.UNSIGNED_BYTE, data.model_textures);
+    gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+    s.sets[set] = { texture, vertices: this.buffer(data.model_vertices), indices: this.buffer(data.model_indices, gl.ELEMENT_ARRAY_BUFFER) };
+  }
+
+  /** The boxes that show what a click would do ('ghosts'), or that stay ('marks'). */
+  setBoxes(which, bytes) {
+    if (!this.scene) return;
+    this.drop(this.scene[which]);
+    this.scene[which] = bytes.length ? this.plain(bytes, GHOST_SIZE, GHOST) : null;
+    this.draw();
+  }
+
+  flat(name, inner, w, h, format, bytes, min = this.gl.NEAREST, mag = this.gl.NEAREST) {
+    const { gl } = this, t = this.scene.textures;
+    if (t[name]) gl.deleteTexture(t[name]);
+    t[name] = this.texture(name, gl.TEXTURE_2D, min, mag, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, inner, w, h, 0, format, gl.UNSIGNED_BYTE, bytes);
+  }
+
+  buffer(bytes, target = this.gl.ARRAY_BUFFER) {
+    const { gl } = this, b = gl.createBuffer();
+    gl.bindVertexArray(null);
+    gl.bindBuffer(target, b);
+    gl.bufferData(target, bytes, gl.STATIC_DRAW);
+    return b;
+  }
+
+  /** parts: [buffer, bytes per element, first byte, 1 when per instance, [place, count, type, offset]...] */
+  array(parts, indices = null) {
+    const { gl } = this, a = gl.createVertexArray();
+    gl.bindVertexArray(a);
+    for (const [b, stride, from, per, fields] of parts) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, b);
+      for (const [at, n, type, offset] of fields) {
+        gl.enableVertexAttribArray(at);
+        if (type === 'u') gl.vertexAttribIPointer(at, n, gl.UNSIGNED_INT, stride, from + offset);
+        else gl.vertexAttribPointer(at, n, type === 'f' ? gl.FLOAT : gl.UNSIGNED_BYTE, type === 'c', stride, from + offset);
+        gl.vertexAttribDivisor(at, per);
+      }
+    }
+    if (indices) gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
+    gl.bindVertexArray(null);
+    return a;
+  }
+
+  /** Things drawn one instance each, with a buffer of their own. */
+  plain(bytes, stride, fields) {
+    if (!bytes.length) return null;
+    const buffer = this.buffer(bytes);
+    return { buffer, array: this.array([[buffer, stride, 0, 1, fields]]), count: bytes.length / stride };
+  }
+
+  drop(part) {
+    if (!part) return;
+    if (part.blocks !== undefined) { this.drop(part.blocks); this.drop(part.water); return; }
+    this.gl.deleteBuffer(part.buffer);
+    if (part.array) this.gl.deleteVertexArray(part.array);
+  }
+
   dropScene() {
     const { gl, scene: s } = this;
     this.scene = null;
     if (!s) return;
-    s.textures.forEach((t) => gl.deleteTexture(t));
-    s.buffers.forEach((b) => gl.deleteBuffer(b));
-    s.arrays.forEach((a) => gl.deleteVertexArray(a));
+    Object.values(s.textures).forEach((t) => gl.deleteTexture(t));
+    s.sets.forEach((m) => { gl.deleteTexture(m.texture); gl.deleteBuffer(m.vertices); gl.deleteBuffer(m.indices); });
+    s.models.flat().forEach((m) => gl.deleteVertexArray(m.array));
+    [...s.chunks.values(), ...Object.values(s.parts), s.ghosts, s.marks].forEach((p) => this.drop(p));
   }
 
   // ---------------------------------------------------------------- view
@@ -218,7 +274,8 @@ export class Map3D {
     if (!this.scene) return;
     const { size: [w, d], ground } = this.scene.info;
     this.camera.speed = 14;
-    this.camera.set({ target: [w / 2, ground, d / 2], yaw: 0.65, pitch: 0.68, dist: Math.max(w, d) * 1.05 }, now);
+    const flat = this.camera.flat, wide = this.canvas.width / this.canvas.height;
+    this.camera.set({ target: [w / 2, ground, d / 2], yaw: flat ? 0 : 0.65, pitch: 0.68, dist: flat ? Math.max(d, w / wide) * 1.25 : Math.max(w, d) * 1.05 }, now);
     this.draw();
   }
 
@@ -233,7 +290,7 @@ export class Map3D {
     const { gl, scene } = this;
     if (!scene || y !== this.cut) return;
     gl.activeTexture(gl.TEXTURE0 + UNITS.capLayer);
-    gl.bindTexture(gl.TEXTURE_2D, scene.lid);
+    gl.bindTexture(gl.TEXTURE_2D, scene.textures.capLayer);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, w, d, 0, gl.RG, gl.UNSIGNED_BYTE, bytes);
     this.lidCut = y;
@@ -266,18 +323,24 @@ export class Map3D {
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, u);
   }
 
-  part(program, { array, count }, corners) {
-    if (!count) return;
+  part(program, thing, corners) {
+    if (!thing) return;
     this.gl.useProgram(this.programs[program]);
-    this.gl.bindVertexArray(array);
-    this.gl.drawArraysInstanced(this.gl.TRIANGLES, 0, corners, count);
+    this.gl.bindVertexArray(thing.array);
+    this.gl.drawArraysInstanced(this.gl.TRIANGLES, 0, corners, thing.count);
   }
+
+  /** The blocks or the water of every chunk. */
+  ground(program, what) { for (const c of this.scene.chunks.values()) this.part(program, c[what], 6); }
 
   models(program, light) {
     const { gl } = this;
     gl.useProgram(this.programs[program]);
+    gl.activeTexture(gl.TEXTURE0 + UNITS.modelTex);
+    let set = null;
     for (const pair of this.scene.models) {
       const m = pair[light];
+      if (m.set !== set) { set = m.set; gl.bindTexture(gl.TEXTURE_2D_ARRAY, set.texture); }
       gl.bindVertexArray(m.array);
       gl.drawElementsInstanced(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, m.first, m.n);
     }
@@ -293,8 +356,8 @@ export class Map3D {
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(2, 2);
-    this.part('shadow', s.blocks, 6);
-    if (this.show.objects) { this.part('boxshadow', s.boxes, 36); this.models('modelshadow', 1); }
+    this.ground('shadow', 'blocks');
+    if (this.show.objects) { this.part('boxshadow', s.parts.boxes, 36); this.models('modelshadow', 1); }
     gl.disable(gl.POLYGON_OFFSET_FILL);
     gl.bindTexture(gl.TEXTURE_2D, this.shadow);
   }
@@ -320,21 +383,56 @@ export class Map3D {
     this.part('sky', { array: this.empty, count: 1 }, 3);
     gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.CULL_FACE);
-    this.part('terrain', s.blocks, 6);
-    if (show.objects) this.part('boxes', s.boxes, 36);
+    this.ground('terrain', 'blocks');
+    if (show.objects) this.part('boxes', s.parts.boxes, 36);
     gl.disable(gl.CULL_FACE);
     if (this.cut < ALL && this.lidCut === this.cut) this.part('cap', { array: this.empty, count: 1 }, 6);
-    if (show.objects) { this.part('cards', s.cards, 6); this.models('models', this.simple ? 1 : 0); }
+    if (show.objects) { this.part('cards', s.parts.cards, 6); this.models('models', this.simple ? 1 : 0); }
     if (s.info.ocean) this.part('ocean', { array: this.empty, count: 2 }, 6);
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
-    this.part('water', s.water, 6);
+    this.ground('water', 'water');
+    this.boxes(s);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     this.onDraw?.(this.viewProj);
-    const again = moving || this.keys.size > 0 || (show.water && !this.simple && s.water.count > 0);
+    const again = moving || this.keys.size > 0 || (show.water && !this.simple && !this.still());
     if (again) { this.watchSpeed(gap); this.draw(); }
+  }
+
+  /** What a click would do, over everything: first faintly where the island hides it, then where it shows. */
+  boxes(s) {
+    const { gl } = this;
+    if (!s.ghosts && !s.marks) return;
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(-1, -1);
+    for (const [program, func] of [['ghostx', gl.GREATER], ['ghost', gl.LEQUAL]]) {
+      gl.depthFunc(func);
+      for (const b of [s.marks, s.ghosts]) this.part(program, b, 36);
+    }
+    gl.depthFunc(gl.LESS);
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+  }
+
+  /** No water in this area moves. */
+  still() { for (const c of this.scene.chunks.values()) if (c.water) return false; return true; }
+
+  /** What is on the screen now, as a PNG (data: address). */
+  picture() {
+    this.paint(performance.now());
+    return this.canvas.toDataURL('image/png');
+  }
+
+  /** The line of sight through a point of the picture (0..1 from the left and the top), in blocks of the area. */
+  sight(x, y) { return this.viewProj ? sight(this.viewProj, 2 * x - 1, 1 - 2 * y) : null; }
+
+  /** The map from straight above, or in 3D. */
+  setFlat(on) {
+    const c = this.camera, g = c.aim();
+    c.flat = on;
+    c.set(on ? { yaw: 0 } : { yaw: 0.65, pitch: 0.68, dist: g.dist }, true);
+    this.lightChanged();
   }
 
   /** A graphics card that cannot keep up draws fewer pixels: half a second under 30 pictures per second takes a step down. */
@@ -369,9 +467,9 @@ export class Map3D {
     gl.enable(gl.DEPTH_TEST);
     gl.depthMask(true);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    this.part('terrainDepth', s.blocks, 6);
-    this.part('waterDepth', s.water, 6);
-    if (this.show.objects) { this.part('boxesDepth', s.boxes, 36); this.models('modelsDepth', 1); }
+    this.ground('terrainDepth', 'blocks');
+    this.ground('waterDepth', 'water');
+    if (this.show.objects) { this.part('boxesDepth', s.parts.boxes, 36); this.models('modelsDepth', 1); }
     const p = new Uint8Array(4);
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);

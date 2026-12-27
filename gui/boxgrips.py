@@ -74,3 +74,10 @@ def handle_previews(box, size, hot, add):
         if k == hot:
             c = tuple(min(255, int(v + (255 - v) * 0.5)) for v in c)
         add(x, y, z, x + w, y + h, z + d, c, 235, 255)
+
+
+def inside(part, box, whole):
+    """True if part (x0, y0, z0, x1, y1, z1) is in the box: all of it (whole), or any of it."""
+    if whole:
+        return all(box[i] <= part[i] and part[i + 3] <= box[i + 3] for i in range(3))
+    return all(part[i] <= box[i + 3] and box[i] <= part[i + 3] for i in range(3))

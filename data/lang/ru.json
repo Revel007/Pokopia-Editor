@@ -2140,6 +2140,16 @@
   "Load": "Загрузить",
   "No presets yet": "Пока нет наборов",
   "Loading replaces the whole bag": "Загрузка заменит всю сумку",
-  "not a bag preset": "это не набор сумки"
+  "not a bag preset": "это не набор сумки",
+  "Controller: A click, X right-click, X + right stick zoom": "Геймпад: A щелчок, X правый щелчок, X + правый стик масштаб",
+  "Build": "Строить",
+  "Only whole items": "Только целые предметы",
+  "Quest-only items": "Предметы для заданий",
+  "Same height only": "Только та же высота",
+  "Brush size": "Размер кисти",
+  "Higher": "Выше",
+  "Kinds": "Виды",
+  "That blueprint is gone.": "Этого чертежа больше нет.",
+  "Nothing would be left": "Ничего не останется"
  }
 }

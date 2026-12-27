@@ -2116,6 +2116,16 @@
   "Load": "載入",
   "No presets yet": "還沒有預設",
   "Loading replaces the whole bag": "載入會取代整個包包",
-  "not a bag preset": "不是包包預設"
+  "not a bag preset": "不是包包預設",
+  "Controller: A click, X right-click, X + right stick zoom": "手把：A 點擊，X 右鍵，X + 右搖桿縮放",
+  "Build": "建造",
+  "Only whole items": "僅完整物品",
+  "Quest-only items": "任務專用物品",
+  "Same height only": "僅相同高度",
+  "Brush size": "筆刷大小",
+  "Higher": "升高",
+  "Kinds": "種類",
+  "That blueprint is gone.": "該藍圖已不存在。",
+  "Nothing would be left": "將什麼都不剩"
  }
 }

@@ -25,7 +25,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def folder():
-    """Where saved blueprints live: Documents\\Pokopia Blueprints for the exe, ./blueprints when run from source."""
+    """Where saved blueprints live: Documents\\Pokopia Blueprints for the exe, ./blueprints when run from source.
+    POKOPIA_BLUEPRINTS overrides it (tests)."""
+    if os.environ.get('POKOPIA_BLUEPRINTS'):
+        return os.environ['POKOPIA_BLUEPRINTS']
     if getattr(sys, 'frozen', False):
         return os.path.join(os.path.expanduser('~'), 'Documents', 'Pokopia Blueprints')
     return os.path.join(HERE, 'blueprints')

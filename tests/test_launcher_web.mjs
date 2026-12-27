@@ -61,3 +61,62 @@ test('selecting in a list: alone, with Ctrl, with Shift', async () => {
   assert.deepEqual(pick([8], 6, 5, { shiftKey: true, ctrlKey: true }), [8, 5, 6]);
   assert.ok(matches('oak log\neichenstamm', 'EICHEN') && !matches('oak log', 'oak leaf'));
 });
+
+test('the line of sight through a point of the picture, in 3D and on the flat map', async () => {
+  const { sight } = await import('../launcher/web/camera.js');
+  const c = new Camera();
+  c.set({ target: [10, 20, 30], dist: 50 }, true);
+  const [x, y, z, dx, dy, dz] = sight(c.matrix(1.5), 0, 0), t = (20 - y) / dy;
+  near([x + dx * t, z + dz * t], [10, 30], 1e-3);
+  c.flat = true;
+  c.set({ yaw: 0 }, true);
+  const edge = sight(c.matrix(2), 1, -1), high = 50 * Math.tan(Math.PI / 8);
+  near(edge.slice(3), [0, -1, 0], 1e-6);
+  near([edge[0], edge[2]], [10 + 2 * high, 30 + high], 1e-6);      // right is east, down is south
+});
+
+test('colours: one for all parts or one per part', async () => {
+  const { cut, marked, painted } = await import('../launcher/web/colours.js');
+  assert.deepEqual([cut([1, 2, 3], 2), cut(null, 3)], [[1, 2, 0], [0, 0, 0]]);
+  assert.deepEqual([painted([1, 2, 3], 3, -1, 7), painted([1, 2, 3], 3, 1, 7), painted([1, 2, 3], 1, 2, 7)], [[7, 7, 7], [1, 7, 3], [7, 0, 0]]);
+  assert.deepEqual([marked([4, 4, 9], 2, -1), marked([4, 5, 9], 2, -1), marked([4, 5, 9], 2, 1)], [4, null, 5]);
+});
+
+test('the pointer: one message at a time, and the camera takes what the tool does not', async () => {
+  const { Pointer } = await import('../launcher/web/pointer.js');
+  const sent = [], turned = [], canvas = { style: {}, listeners: {}, addEventListener() {}, removeEventListener() {}, focus() {}, setPointerCapture() {},
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }), parentElement: { classList: { add() {}, remove() {} } } };
+  const camera = { turn: (...a) => turned.push(a), pan: (...a) => turned.push(['pan', ...a]) };
+  const p = new Pointer({ canvas, map: () => ({ camera, sight: (x, y) => [x, y, 0, 0, -1, 0], draw() {} }), labels: () => null, tool: () => 'paint', send: (m) => sent.push(m), home() {}, tag() {} });
+  const e = (type, x, y, o = {}) => p.handleEvent({ type, clientX: x, clientY: y, pointerId: 1, button: 0, buttons: 1, preventDefault() {}, ...o });
+  const kinds = () => sent.splice(0).map((m) => m.kind);
+  for (const x of [1, 2, 3, 4]) e('pointermove', x, 0);
+  assert.deepEqual(sent.map((m) => [m.kind, m.ray[0]]), [['move', 0.01]]);       // the others wait, and only the last one goes
+  p.answer({ n: sent[0].n });
+  assert.deepEqual(sent.map((m) => m.ray[0]), [0.01, 0.04]);
+  p.answer({ n: sent[1].n });
+  kinds();
+  e('pointerdown', 10, 10);
+  e('pointermove', 20, 10);
+  p.answer({ n: sent[0].n, taken: false });                                       // the tool has no use for it
+  assert.deepEqual(turned, [[10, 0]]);
+  e('pointermove', 25, 10);
+  e('pointerup', 25, 10, { buttons: 0 });
+  assert.deepEqual([turned.length, kinds()[0]], [2, 'down']);
+  p.reset();
+  e('pointerdown', 10, 10);
+  e('pointerup', 10, 10, { buttons: 0 });                                         // let go before the answer: still a whole click
+  p.answer({ n: sent.at(-1).n, taken: true });
+  assert.deepEqual(kinds(), ['down', 'up']);
+  p.reset();
+  e('pointerdown', 10, 10, { button: 2, buttons: 2 });
+  e('pointerup', 10, 10, { button: 2, buttons: 0 });
+  assert.deepEqual(kinds(), ['right']);
+  p.reset();
+  e('pointerdown', 10, 10, { button: 2, buttons: 2 });
+  e('pointermove', 40, 10, { button: 2, buttons: 2 });
+  e('pointerup', 40, 10, { button: 2, buttons: 0 });
+  assert.deepEqual([turned.at(-1), kinds().includes('right')], [['pan', 30, 0], false]);
+  p.answer({ n: 999, rest: true });
+  p.dispose();
+});

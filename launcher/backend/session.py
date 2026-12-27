@@ -8,8 +8,10 @@ import traceback
 
 import pages
 import pokopia_extras as px
+import pokopia_island as pi
 import pokopia_save as ps
 import scene
+import tools
 from gui import i18n
 from gui import models3d as md
 from gui.i18n import tr
@@ -17,6 +19,12 @@ from gui.i18n import tr
 
 BACKUPS = 5          # copies kept of the save as it was before each saving
 THUMB = (240, 135)
+
+
+def _text(s):
+    """A text of the page in the player's language. Some are translated for the editor's captions in capitals only."""
+    t = tr(s)
+    return t[:1] + t[1:].lower() if len(t) > 3 and t.isupper() and not s.isupper() else t
 
 
 class Session:
@@ -29,6 +37,9 @@ class Session:
         self.prefs = self._read_prefs()
         self.newest = 0             # number of the scene the page wants
         self.shown = None           # (island, zone) it has or is getting
+        self.tools = tools.Tools(self)
+        self.told = None            # the undo state the page knows
+        self.labels = None          # the names on the map it has
         self.job = None             # a request that waits for the worker
         self.lid_y = None           # a lid height that waits
         self.wake = threading.Condition()
@@ -65,7 +76,7 @@ class Session:
         """The page is there: its texts in the player's language, and the islands of the save."""
         areas = [{'id': n, 'name': tr(ps.name_of(ps.AREA_NAMES, n, 'Area'))} for n in self.files]
         last = self.prefs.get('area')
-        self.wire.message(t='start', language=i18n.LANG, texts={s: tr(s) for s in m.get('texts', []) if isinstance(s, str)},
+        self.wire.message(t='start', language=i18n.LANG, texts={s: _text(s) for s in m.get('texts', []) if isinstance(s, str)},
                           areas=areas, area=last if last in self.files else next(iter(self.files), None),
                           view=self.prefs.get('view') or {})
 
@@ -85,34 +96,44 @@ class Session:
     def state_now(self, **more):
         """What the bar at the top shows; tells the launcher too, which asks before it closes an edited save."""
         s = self.save
-        self.wire.message(t='edited', edited=bool(s.edited))
         undo, redo = s.next_undo(), s.next_redo()
+        self.told = self._steps()
+        self.wire.message(t='edited', edited=bool(s.edited))
         return {'edited': bool(s.edited), 'edits': len(s.history()), 'undo': tr(undo) if undo else None,
                 'redo': tr(redo) if redo else None, **more}
+
+    def _steps(self):
+        s = self.save
+        return bool(s.edited), len(s.order), s.next_undo(), s.next_redo()
 
     def do_state(self, a):
         return self.state_now()
 
     def do_edit(self, a):
         label = pages.run(self.save, a['do'], a.get('args') or {})
+        self.push_map()
         return self.state_now(said=tr(label) if label else None)
 
     def do_undo(self, a):
         r = self.save.undo()
+        self._island_changed(r and r[0])
         return self.state_now(said=tr(f'Undone: {r[1]}') if r else None, part=r and r[0])
 
     def do_redo(self, a):
         r = self.save.redo()
+        self._island_changed(r and r[0])
         return self.state_now(said=tr(f'Redone: {r[1]}') if r else None, part=r and r[0])
 
     def do_save(self, a):
         """Writes the edits into the save, after a copy of it as it was."""
         if not self.save.edited:
             raise ValueError('Nothing to save.')
-        root = os.path.join(self.state, 'backups')
+        root, islands = os.path.join(self.state, 'backups'), self.save.edited_islands()
         self.save.write(in_place=True, backup_root=root)
         for old in sorted(os.listdir(root))[:-BACKUPS]:
             shutil.rmtree(os.path.join(root, old), ignore_errors=True)
+        for isl in islands:
+            isl.written()
         self._open_again()
         return self.state_now(said=tr('Saved and verified.'))
 
@@ -125,6 +146,82 @@ class Session:
         fresh = ps.SaveFolder(self.save.folder)
         fresh.islands = {k: i for k, i in self.save.islands.items() if not i.edited and not i.changed_on_disk()}
         self.save, self.album = fresh, None
+        if self.shown and self.shown[0] not in fresh.islands.values():
+            self.tools.goto = {'open': True}
+        self.push_map()
+
+    # ---------------------------------------------------------------- the map's tools
+    def _on_map(self):
+        """Whether the page has an island its tools can work on."""
+        return self.tools.view_data is not None and self.shown is not None and self.job is None and self.tools.isl() is self.shown[0]
+
+    def _island_changed(self, part):
+        """Undo or redo changed the common save ('c') or an island."""
+        if self._on_map() and part == self.tools.area:
+            self.tools.after_edit()
+        self.push_map()
+
+    def push_map(self, **more):
+        """Sends the page's map what is different now."""
+        if not self._on_map():
+            return
+        n = self.newest
+        bufs, m = self.tools.reply()
+        steps = self._steps()
+        if steps != self.told or 'edited' in m:
+            names, pics = scene.labels(self.save.common, self.tools.area, *self.shown)
+            if (names, pics) != self.labels:
+                self.labels = names, pics
+                m['labels'], bufs['portraits'] = names, pics
+            if steps != self.told:
+                self.wire.message(t='state', **self.state_now())
+        for name, data in bufs.items():
+            self.wire.data(n, name, data)
+        self.wire.message(t='map', scene=n, **m, **more)
+
+    def _tool(self, work):
+        """One thing done with the tools; an edit that cannot be made is taken back and said."""
+        try:
+            work()
+        except (ValueError, ps.FormatError, OSError, KeyError) as e:
+            isl = self.tools.isl()
+            if isl is not None:
+                isl.rollback()
+                self.tools.after_edit()
+            self.tools.drag = None
+            if isinstance(e, KeyError):
+                traceback.print_exc()
+            self.tools.say(str(e) or type(e).__name__, 'err')
+
+    def on_point(self, m):
+        """{scene, n, kind, ray, shift, ctrl, distance, looking}: the pointer over the map; answered with 'map' and n."""
+        if int(m['scene']) != self.newest or not self._on_map():
+            return
+        t = self.tools
+        t.distance = float(m.get('distance') or 100)
+        self._look(m)
+        ray = t.to_world(m['ray']) if m.get('ray') else None
+        self._tool(lambda: t.point(m['kind'], ray, bool(m.get('shift')), bool(m.get('ctrl'))))
+        self.push_map(n=m.get('n'))
+
+    def _look(self, m):
+        """Where the camera looks, in world cells: Find starts there."""
+        if m.get('looking') and self.tools.zone:
+            ox, oz = self.tools.zone.box[:2]
+            self.tools.looking = m['looking'][0] + ox, m['looking'][1] + oz
+
+    def do_map(self, a):
+        """{act or get, ...}: a button of the map's panels, or a list for one of them."""
+        if not self._on_map():
+            raise ValueError('Open an island first.')
+        t = self.tools
+        self._look(a)
+        if a.get('get'):
+            return getattr(t, 'get_' + a['get'])(a)
+        self._tool(lambda: getattr(t, 'act_' + a['act'])(a))
+        self._tool(t.look_again)
+        self.push_map()
+        return {}
 
     # ---------------------------------------------------------------- bag presets, kept as files of the editor
     def _kept(self, folder, name=None):
@@ -264,7 +361,7 @@ class Session:
             self._say(n, f'Reading {ps.name_of(ps.AREA_NAMES, area, "the island")}…', None)
             isl = pi.load(self.files[area], area)
             # one island takes about 140 MB: besides the edited ones only the last one stays
-            for old in [k for k, i in self.save.islands.items() if not i.edited][:-1]:
+            for old in [k for k, i in self.save.islands.items() if not (i.edited or i.can_redo)][:-1]:
                 del self.save.islands[old]
             self.save.islands[area] = isl
         zones = isl.zones
@@ -278,12 +375,16 @@ class Session:
             if int(f * 20) != last[0]:
                 last[0] = int(f * 20)
                 self._say(n, 'Building the 3D view…', f)
-        bufs, info = scene.build(isl, zone, self.save.common, area, lib, step)
+        shown = scene.Scene(isl, zone, lib)
+        bufs, info = shown.all(step)
+        names, bufs['portraits'] = scene.labels(self.save.common, area, isl, zone)
         for name, data in bufs.items():
             self._check(n)
             self.wire.data(n, name, data)
+        self.labels = names, bufs['portraits']
         self._keep(area=area)
-        self.wire.message(t='scene', scene=n, area=area, zone=zones.index(zone), problem=problem,
+        self.tools.show(shown, area)
+        self.wire.message(t='scene', scene=n, area=area, zone=zones.index(zone), problem=problem, labels=names,
                           zones=[{'name': tr(z.title), 'note': tr(z.note)} for z in zones], **info)
 
     def _models(self, n):

@@ -81,8 +81,9 @@ export function mount(root, host) {
   }
 
   /** What was done, for a moment at the bottom. One line that never takes a click, as edits follow each other quickly. */
-  function say(text) {
+  function say(text, wrong = false) {
     const line = $('.pe-said');
+    line.classList.toggle('wrong', wrong);
     line.textContent = text;
     line.hidden = false;
     clearTimeout(say.timer);
@@ -177,6 +178,9 @@ export function mount(root, host) {
       waiting.delete(m.id);
       if (m.error != null) failed?.(new Error(m.error));
       else done?.(m.data);
+    } else if (m.t === 'state') {      // an edit on the map
+      state = { ...state, ...m };
+      side();
     } else made.get('map')?.page.receive(m);
   }
 

@@ -2110,6 +2110,16 @@
   "Load": "Laden",
   "No presets yet": "Noch keine Vorlagen",
   "Loading replaces the whole bag": "Laden ersetzt den ganzen Beutel",
-  "not a bag preset": "keine Beutelvorlage"
+  "not a bag preset": "keine Beutelvorlage",
+  "Controller: A click, X right-click, X + right stick zoom": "Controller: A Klick, X Rechtsklick, X + rechter Stick Zoom",
+  "Build": "Bauen",
+  "Only whole items": "Nur ganze Items",
+  "Quest-only items": "Nur für Quests",
+  "Same height only": "Nur gleiche Höhe",
+  "Brush size": "Pinselgröße",
+  "Higher": "Höher",
+  "Kinds": "Arten",
+  "That blueprint is gone.": "Diesen Bauplan gibt es nicht mehr.",
+  "Nothing would be left": "Es würde nichts übrig bleiben"
  }
 }

@@ -101,7 +101,7 @@ class SessionTests(unittest.TestCase):
         self.sent, self.done, self.go = [], threading.Event(), threading.Event()
         zone = types.SimpleNamespace(title='Island', note='')
         island = types.SimpleNamespace(zones=[zone])
-        save = types.SimpleNamespace(stage_files=lambda: {1: 'a', 2: 'b'}, islands={1: island, 2: island}, common=None)
+        save = types.SimpleNamespace(stage_files=lambda: {1: 'a', 2: 'b'}, islands={1: island, 2: types.SimpleNamespace(zones=[zone])}, common=None)
         test = self
 
         class FakeWire:
@@ -113,14 +113,19 @@ class SessionTests(unittest.TestCase):
             def data(self, n, name, data):
                 test.sent.append({'t': 'data', 'scene': n, 'name': name})
 
-        def build(isl, zone, common, area, lib, step):
-            step(0.5)
-            test.go.wait(5)
-            step(1.0)
-            if area == 2:
-                raise ValueError('broken')
-            return {'blocks': b''}, {}
-        for module, name, value in ((session.ps, 'SaveFolder', lambda f: save), (scene, 'build', build)):
+        class FakeScene:
+            def __init__(self, isl, zone, lib):
+                self.isl, self.zone = isl, zone
+
+            def all(self, step):
+                step(0.5)
+                test.go.wait(5)
+                step(1.0)
+                if self.isl is save.islands[2]:
+                    raise ValueError('broken')
+                return {'blocks': b''}, {}
+        for module, name, value in ((session.ps, 'SaveFolder', lambda f: save), (scene, 'Scene', FakeScene), (scene, 'labels', lambda *a: ([], b'')),
+                                    (session.tools.Tools, 'show', lambda *a: None)):
             old = getattr(module, name)
             setattr(module, name, value)
             self.addCleanup(setattr, module, name, old)
@@ -157,7 +162,7 @@ class SessionTests(unittest.TestCase):
         self.s.files = dict.fromkeys(range(1, 6), '')
         self.s.save.islands.clear()
         zone = types.SimpleNamespace(title='Island', note='')
-        with patch.object(pi, 'load', lambda path, area: types.SimpleNamespace(zones=[zone], edited=area == 1)):
+        with patch.object(pi, 'load', lambda path, area: types.SimpleNamespace(zones=[zone], edited=area == 1, can_redo=False)):
             for n, area in enumerate((1, 3, 4, 5), 1):
                 self.done.clear()
                 self.s.on({'t': 'open', 'scene': n, 'area': area, 'models': False})

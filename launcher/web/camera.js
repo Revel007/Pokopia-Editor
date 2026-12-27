@@ -57,6 +57,7 @@ export class Camera {
   yaw = 0.7;
   pitch = 0.75;
   dist = 200;
+  flat = false;      // straight from above without perspective: the map in 2D
   goal = null;
 
   aim() { return this.goal ?? { target: [...this.target], yaw: this.yaw, pitch: this.pitch, dist: this.dist }; }
@@ -89,18 +90,27 @@ export class Camera {
   }
 
   eye() {
+    if (this.flat) return [this.target[0], this.target[1] + this.dist, this.target[2]];
     const c = Math.cos(this.pitch), [x, y, z] = this.target;
     return [x + this.dist * c * Math.sin(this.yaw), y + this.dist * Math.sin(this.pitch), z + this.dist * c * Math.cos(this.yaw)];
   }
 
   matrix(aspect) {
+    if (this.flat) {
+      const h = this.dist * Math.tan((this.fov * Math.PI) / 360), [, ahead] = this.basis(), [x, , z] = this.target;
+      return mul(ortho(-h * aspect, h * aspect, -h, h, 1, 1100), lookAt([x, 1000, z], [x, 0, z], ahead));
+    }
     return mul(perspective(this.fov, aspect, Math.max(0.05, this.dist * 0.004), 6000), lookAt(this.eye(), this.target, [0, 1, 0]));
   }
 
   /** Unit vectors to the right and, on the ground, forward. */
   basis() { return [[Math.cos(this.yaw), 0, -Math.sin(this.yaw)], [-Math.sin(this.yaw), 0, -Math.cos(this.yaw)]]; }
 
-  turn(dx, dy) { const g = this.aim(); this.set({ yaw: g.yaw - dx * 0.008, pitch: g.pitch + dy * 0.006 }); }
+  turn(dx, dy) {
+    if (this.flat) return this.pan(dx, dy);
+    const g = this.aim();
+    this.set({ yaw: g.yaw - dx * 0.008, pitch: g.pitch + dy * 0.006 });
+  }
 
   pan(dx, dy) {
     const g = this.aim(), [r, f] = this.basis(), s = g.dist * 0.0016;
@@ -122,6 +132,14 @@ export class Camera {
 
 const linear = (c) => c.map((v) => (v / 255) ** 2.2);
 const mix = (a, b, w) => a.map((v, i) => v + (b[i] - v) * w);
+
+/** The line of sight through a point of the picture (x and y from -1 to 1): [x, y, z, dx, dy, dz], from the matrix the picture was drawn with. */
+export function sight(viewProj, x, y) {
+  const back = invert(viewProj);
+  if (!back) return null;
+  const [a, b] = [-1, 0.5].map((z) => { const p = transform(back, [x, y, z]); return [p[0] / p[3], p[1] / p[3], p[2] / p[3]]; });
+  return [...a, ...unit(sub(b, a))];
+}
 
 /** The light at an hour, 6 (sunrise) to 19 (sunset): the sun's direction and the colours of sun, sky and ground (linear). */
 export function daylight(hour) {

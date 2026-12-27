@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QGridLayout, QLabel, QSpinBox, QWidget
 
 from gui import theme as T
 from gui import widgets as W
-from gui.boxgrips import COLORS, Drag, along, handle_previews, handle_size, handles, pick_handle  # noqa: F401
+from gui.boxgrips import COLORS, Drag, along, handle_previews, handle_size, handles, inside, pick_handle  # noqa: F401
 
 AXES = 'XYZ'
 TIPS = ('West to east', 'Bottom to top', 'North to south')
@@ -157,10 +157,3 @@ class RangePanel(QWidget):
         b[a], b[a + 3] = x, y
         self.set(b, self.limits)
         self.changed.emit(tuple(b))
-
-
-def inside(part, box, whole):
-    """True if part (x0, y0, z0, x1, y1, z1) is in the box: all of it (whole), or any of it."""
-    if whole:
-        return all(box[i] <= part[i] and part[i + 3] <= box[i + 3] for i in range(3))
-    return all(part[i] <= box[i + 3] and box[i] <= part[i + 3] for i in range(3))

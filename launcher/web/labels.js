@@ -8,6 +8,7 @@ const overlap = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1
 export class Labels {
   show = { home: true, habitat: true };
   items = [];
+  shown = [];        // what the last picture has, for at()
 
   constructor(canvas) { this.canvas = canvas; this.paper = canvas.getContext('2d'); }
 
@@ -58,13 +59,17 @@ export class Labels {
       if (named) taken.push(name);
       shown.push({ ...s, face, size, name: named ? name : null });
     }
-    for (const { l, x, y, far, face, size, name } of shown.reverse()) {
+    this.shown = shown;
+    for (const { l, x, y, far, face, size, name } of [...shown].reverse()) {
       p.globalAlpha = Math.max(0.4, Math.min(1, 1.6 - far / 500));
       if (face) this.face(l.image, x, y, size);
       if (name) this.name(l, name);
     }
     p.globalAlpha = 1;
   }
+
+  /** The resident whose picture is at a point of the canvas (in CSS pixels), or null. */
+  at(px, py) { return this.shown.find(({ x, y, face, size }) => face && Math.hypot(px - x, py - (y - size / 2 - 6)) <= size / 2 + 2)?.l ?? null; }
 
   face(image, x, y, size) {
     const p = this.paper, cy = y - size / 2 - 6, f = (size * 0.92) / Math.max(image.width, image.height);

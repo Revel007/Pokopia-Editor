@@ -2110,6 +2110,16 @@
   "Load": "Carica",
   "No presets yet": "Ancora nessuna borsa salvata",
   "Loading replaces the whole bag": "Il caricamento sostituisce tutta la borsa",
-  "not a bag preset": "non è una borsa salvata"
+  "not a bag preset": "non è una borsa salvata",
+  "Controller: A click, X right-click, X + right stick zoom": "Controller: A clic, X clic destro, X + levetta destra zoom",
+  "Build": "Costruisci",
+  "Only whole items": "Solo oggetti interi",
+  "Quest-only items": "Oggetti delle missioni",
+  "Same height only": "Solo alla stessa altezza",
+  "Brush size": "Dimensione pennello",
+  "Higher": "Più in alto",
+  "Kinds": "Tipi",
+  "That blueprint is gone.": "Quel progetto non esiste più.",
+  "Nothing would be left": "Non resterebbe nulla"
  }
 }
