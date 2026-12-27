@@ -154,7 +154,7 @@ def collection(save, a):
         return item_picture(ps.collection_item(kind, i))
     return {
         'kinds': kinds, 'kind': kind, 'title': tr(title), 'numbered': kind in ('dex', 'habitat'),
-        'states': ['—', tr(half) if half else '', tr(full)], 'lockable': kind in ps.CommonSave.LOCKABLE,
+        'states': ['–', tr(half) if half else '', tr(full)], 'lockable': kind in ps.CommonSave.LOCKABLE,
         'all': tr(do_all), 'some': tr(do_some), 'half': tr(do_half), 'hidden': hidden_pokemon(c, kind),
         'entries': [{'id': i, 'name': tr(n), 'find': i18n.hay(n), 'state': c.collection_state(kind, i), 'picture': pic(i)}
                     for i, n in c.entries(kind)],
