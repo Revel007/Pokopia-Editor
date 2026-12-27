@@ -1,4 +1,4 @@
-"""The parts of a blueprint and which of them are kept, for its clean-up window (gui/bpclean.py) and the launcher version."""
+"""The parts of a blueprint and which of them are kept, for its clean-up (gui/bpstage.py, gui/bpclean.py)."""
 import pokopia_blueprint as pbp
 import pokopia_island as pi
 import pokopia_save as ps

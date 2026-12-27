@@ -703,6 +703,18 @@ class MapWork:
         return [(0 if own else self.item_paint[k]) if k < n and self.item_part in (None, k) else c
                 for k, c in enumerate(o.paint)]
 
+    def preview_of(self, now=(None, 0)):
+        """(variation, packed paint) for the 3D preview, which shows `now`: the item picked in its colours, or with
+        Repaint the one under the pointer as it would become."""
+        o = self.isl().by_handle.get(self.hover_obj) if self.dyeing() and self.view_data and self.hover_obj is not None \
+            else None
+        if o is not None and pi.dyeable(o.item):
+            return o.var, pi.pack_paint(*self.dye_paint(o))
+        if self.dyeing() and now[0]:
+            return now
+        paint = self.paint_for(self.place_var)
+        return self.place_var, pi.pack_paint(*paint) if paint else 0
+
     def dye_color(self, o):
         c = self.dye_paint(o)[self.item_part or 0] if pi.dyeable(o.item) else None
         return rgb(self.look['danger'] if c is None else pi.PAINT_COLORS[c][1] if c in pi.PAINT_COLORS else '#ffffff')

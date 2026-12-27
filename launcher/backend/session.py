@@ -212,6 +212,11 @@ class Session:
             ox, oz = self.tools.zone.box[:2]
             self.tools.looking = m['looking'][0] + ox, m['looking'][1] + oz
 
+    def beside(self, tag, bufs):
+        """Data that belongs to the answer to a question of the map page, which gave it this tag; sent before the answer."""
+        for name, data in bufs.items():
+            self.wire.data(self.newest, f'beside {int(tag)} {name}', data)
+
     def do_map(self, a):
         """{act or get, ...}: a button of the map's panels, or a list for one of them."""
         if not self._on_map():

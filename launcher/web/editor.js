@@ -101,7 +101,7 @@ export function mount(root, host) {
     picture: (path, cls = '') => (path ? `<img class="pe-pic ${cls}" src="${esc(new URL(path, import.meta.url).href)}" alt="" loading="lazy" decoding="async">` : `<i class="pe-pic none ${cls}"></i>`),
     /** Every item of the game version with its categories, and the paint colours: asked for once. */
     items: () => (app.itemList ??= ask('items').then((d) => ({ ...d, byId: new Map(d.items.map((i) => [i.id, i])) }))),
-    itemPicture: (i, cls = '') => (i?.picture ? app.picture(i.picture, cls) : `<i class="pe-pic none glyph ${cls}">${esc(i?.glyph ?? '')}</i>`),
+    itemPicture: (i, cls = '') => (i?.thumb ? `<img class="pe-pic ${cls}" src="${i.thumb}" alt="">` : i?.picture ? app.picture(i.picture, cls) : `<i class="pe-pic none glyph ${cls}">${esc(i?.glyph ?? '')}</i>`),
     date: (iso, time = false) => (iso ? new Date(iso).toLocaleDateString(host.language, { day: 'numeric', month: 'short', year: 'numeric', ...(time ? { hour: '2-digit', minute: '2-digit' } : {}) }) : ''),
     sort: (list, by = (x) => x.name) => { const c = new Intl.Collator(host.language); return [...list].sort((a, b) => c.compare(by(a), by(b))); },
     number: (n) => n.toLocaleString(host.language),

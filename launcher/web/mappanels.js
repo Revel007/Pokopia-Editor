@@ -1,8 +1,10 @@
 // The panels beside the island map: one for each tool. They show what the backend's `panel` says (launcher/backend/tools.py) and
 // send back what is pressed; nothing here knows how an edit is made.
 import { Colours, TEXTS as COLOUR_TEXTS } from './colours.js';
+import { clean, TEXTS as CLEAN_TEXTS } from './cleaner.js';
 import { mark } from './icons.js';
 import { askText, choose, clicks, dialog, esc, matches, morph } from './kit.js';
+import { Preview, TEXTS as PREVIEW_TEXTS } from './preview.js';
 
 export const TOOLS = [['select', 'Select and move', 'V'], ['place', 'Items', 'P'], ['paint', 'Blocks', 'B'], ['habitat', 'Make a habitat', 'T'], ['height', 'Ground height', 'H'],
   ['stamp', 'Blueprints', ''], ['pick', 'Pick', 'I']];
@@ -12,20 +14,23 @@ const HEIGHTS = [['raise', 'Raise'], ['lower', 'Lower'], ['flatten', 'Flatten']]
 const ACTIONS = [['copy', 'Copy'], ['dup', 'Duplicate'], ['rotate', 'Rotate'], ['up', 'Up'], ['down', 'Down'], ['ground', 'To ground'], ['delete', 'Delete']];
 const AXES = ['X', 'Y', 'Z'];
 
-export const TEXTS = [...TOOLS, ...SHAPES, ...OPS, ...HEIGHTS, ...ACTIONS].map((t) => t[1]).concat(COLOUR_TEXTS, ['Save blueprint…', 'Colour', 'All heights', 'Only whole items', 'Also copy walls, floors and paths',
+export const TEXTS = [...TOOLS, ...SHAPES, ...OPS, ...HEIGHTS, ...ACTIONS].map((t) => t[1]).concat(COLOUR_TEXTS, CLEAN_TEXTS, PREVIEW_TEXTS, ['Save blueprint…', 'Colour', 'All heights', 'Only whole items', 'Also copy walls, floors and paths',
   'Residents here', 'Search', 'All categories', 'Quest-only items', 'Pick an item', 'Repaint only', 'Same height only', 'Brush size', 'Search blocks', 'Natural ground', 'Flatten to height', 'Search habitats',
   'You already have this habitat on this island.', 'No match', 'Import…', 'Rename…', 'Delete', 'Clean up…', 'Higher', 'Lower', 'Level the ground under it', 'Clear small plants and stones in the way',
   'New: Select, Shift-drag a box, Save blueprint', 'Save blueprint', 'New name:', 'Save', 'Kinds', 'Heights', 'Mixed colours.', 'Swap in another resident…']);
 
 export class Panels {
-  constructor(app, el, act, get, view) {
-    Object.assign(this, { app, el, act, get, view });
+  /** act, get, beside: to the backend; view(at): looks at a place. */
+  constructor(app, el, act, get, beside, view) {
+    Object.assign(this, { app, el, act, get, beside, view });
     this.now = null;                    // the backend's panel
     this.lists = {};                    // items, blocks, recipes, blueprints, residents: asked for once, or again after a change
     this.search = { place: '', paint: '', habitat: '' };
     this.category = '';
     this.quest = false;
     this.colours = new Colours(app);
+    this.preview = new Preview(app, beside, () => { clearTimeout(this.later); this.later = setTimeout(() => this.now?.tool === 'place' && this.draw(), 120); });
+    el.addEventListener('scroll', () => this.pictures(), true);
     this.wire();
   }
 
@@ -55,8 +60,29 @@ export class Panels {
     const html = await this[tool === 'pick' ? 'select' : tool]();
     if (n !== this.drawing) return;
     morph(this.el, html);
-    for (const s of this.el.querySelectorAll('[data-words]')) { const out = s.querySelector('output'); if (out) out.textContent = s.dataset.words; }
+    if (tool === 'place') {
+      const [variation, extra] = this.now.thing.preview;
+      this.preview.show(this.el.querySelector('.pe-preview'), variation, extra, this.lists.items && (await this.list('items')).items.find((i) => i.id === variation));
+      this.pictures();
+    }
   }
+
+  /** Items without an icon show their model, as soon as they are on the screen. */
+  pictures() {
+    const box = this.now?.tool === 'place' && this.el.querySelector('.pe-icons');
+    if (!box) return;
+    this.preview.fill(() => {
+      const r = box.getBoundingClientRect();
+      if (!r.height) return null;
+      for (const i of box.querySelectorAll('.glyph')) {
+        const id = +i.parentElement.dataset.id, at = i.getBoundingClientRect();
+        if (at.bottom > r.top && at.top < r.bottom && !this.preview.thumbs.has(id)) return id;
+      }
+      return null;
+    });
+  }
+
+  dispose() { clearTimeout(this.later); this.preview.dispose(); }
 
   // ---------------------------------------------------------------- small parts
   seg(act, options, value) {
@@ -112,14 +138,17 @@ export class Panels {
     this.colours.fit(t.parts);
     this.colours.paint = [...t.paint];
     this.colours.part = t.part ?? -1;
-    const q = this.search.place, item = d.items.find((i) => i.id === t.var);
+    const q = this.search.place, item = d.items.find((i) => i.id === (t.dye ? t.preview[0] : t.var));
+    if (!t.var && !t.dye && !this.began) { this.began = true; this.act('set', { var: d.items.find((i) => !i.quest).id }); }      // something to begin with
+    const draw = (i) => (i.picture || !this.preview.thumbs.get(i.id) ? i : { ...i, thumb: this.preview.thumbs.get(i.id) });
     const shown = d.items.filter((i) => (this.quest || !i.quest) && (q ? matches(i.find, q) : this.category === '' || i.category === +this.category));
     return `${this.head('Items', app.toggle('pe-dye', t.dye, T('Repaint only'), 'toggle', { 'data-k': 'dye_only', title: T('Repaint only') }) + `<label for="pe-dye">${esc(T('Repaint only'))}</label>`)}
-      <div class="pe-about">${item ? app.itemPicture(item) : ''}<div><h4>${esc(item?.name ?? T('Pick an item'))}</h4>${item ? `<p>${esc([item.note, item.size, `${t.dir * 90}°`].filter(Boolean).join('  ·  '))}</p>` : ''}</div>
+      <div class="pe-preview" data-key="preview" data-own></div>
+      <div class="pe-about"><div><h4>${esc(item?.name ?? (t.dye ? '' : T('Pick an item')))}</h4>${item ? `<p>${esc([item.note, item.size, t.dye ? '' : `${t.dir * 90}°`].filter(Boolean).join('  ·  '))}</p>` : ''}</div>
         ${app.ui.iconButton('rotate-ccw', `${T('Rotate')} (R)`, { attrs: { 'data-act': 'turn', 'data-any-click': true } })}</div>
       ${t.parts ? `<div data-key="colours">${this.colours.html()}</div>` : ''}
       ${t.dye ? '' : `<div class="pe-find" data-key="find">${this.find('place', 'Search')}${app.ui.select('pe-place-cat', [['', T('All categories')], ...d.categories.map((c) => [c.id, c.name])], this.category, { label: T('All categories') })}</div>
-      ${this.tiles(shown.slice(0, 1500), t.var, 'item')}${this.row('pe-quest', 'Quest-only items', this.quest, 'quest')}`}`;
+      ${this.tiles(shown.slice(0, 1500).map(draw), t.var, 'item')}${this.row('pe-quest', 'Quest-only items', this.quest, 'quest')}`}`;
   }
 
   async paint() {
@@ -204,7 +233,7 @@ export class Panels {
         const c = chosen();
         if (await dialog({ title: `${T('Delete')}: ${c.name}`, body: '', answers: [['', app.t('Cancel'), 'quiet'], ['ok', T('Delete'), 'danger']] })) await blueprint({ do: 'delete', id: c.id });
       },
-      clean: () => this.clean(chosen(), blueprint),
+      clean: async () => { const c = chosen(), how = await clean(app, c, this.beside); if (how) await blueprint({ do: 'clean', id: c.id, ...how }); },
       import: async () => { const f = await openFile('.json,application/json'); if (f) await blueprint({ do: 'import', data: JSON.parse(await f.text().then((s) => (isJson(s) ? s : '{}'))) }); },
     });
     el.addEventListener('input', (e) => {
@@ -227,33 +256,6 @@ export class Panels {
     delete this.lists.blueprints;
     await this.act('blueprint', { do: 'save', id, name });
     if (this.now.tool === 'stamp') await this.draw();
-  }
-
-  /** Takes kinds and heights out of a blueprint, into a new one. */
-  async clean(b, blueprint) {
-    const { app, T } = this, out = { kinds: new Set(), heights: new Set() };
-    const ask = () => app.ask('map', { get: 'clean', id: b.id, kinds: [...out.kinds], heights: [...out.heights] });
-    let d = await ask();
-    const list = (key, rows) => `<h3>${esc(T(key === 'kinds' ? 'Kinds' : 'Heights'))}</h3><div class="pe-list">${rows.map((r) => `<label class="pe-line"><input type="checkbox" data-group="${key}" value="${esc(r.id)}" ${out[key].has(r.id) ? '' : 'checked'}>
-      ${r.picture ? app.picture(r.picture, 'small') : ''}<span>${esc(r.name)}</span><em>${app.number(r.count)}</em></label>`).join('')}</div>`;
-    let name;
-    const ok = await dialog({
-      title: `${T('Clean up…').replace(/…|\.\.\./, '')}: ${b.name}`, wide: true, answers: [['', app.t('Cancel'), 'quiet'], ['ok', T('Save blueprint'), 'primary']],
-      body: `<div class="pe-two"><div>${list('kinds', d.kinds)}</div><div>${list('heights', d.heights.map((h) => ({ id: String(h.y), name: `Y ${h.y}`, count: h.count })))}</div></div>
-        <div class="pe-row"><span class="pe-kept">${d.kept} / ${d.all}</span><input class="field" id="pe-clean-name" value="${esc(b.name)}" aria-label="${esc(T('Save blueprint'))}"></div>`,
-      ready(el) {
-        name = el.querySelector('#pe-clean-name');
-        el.addEventListener('change', async (e) => {
-          const g = e.target.dataset.group;
-          if (!g) return;
-          if (e.target.checked) out[g].delete(e.target.value); else out[g].add(e.target.value);
-          d = await ask();
-          el.querySelector('.pe-kept').textContent = `${d.kept} / ${d.all}`;
-          el.querySelector('[data-answer="ok"]').disabled = !d.kept;
-        });
-      },
-    });
-    if (ok) await blueprint({ do: 'clean', id: b.id, name: name.value, kinds: [...out.kinds], heights: [...out.heights] });
   }
 }
 

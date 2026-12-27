@@ -83,7 +83,7 @@ def all_strings():
     """{text: 'file:line'} in reading order."""
     out = {}
     files = glob.glob(os.path.join(ROOT, 'gui', '*.py')) + glob.glob(os.path.join(ROOT, 'gui', 'pages', '*.py')) \
-        + glob.glob(os.path.join(ROOT, 'pokopia_*.py')) + [os.path.join(ROOT, 'launcher', 'backend', f) for f in ('pages.py', 'tools.py')] + [os.path.join(ROOT, 'version.py')]
+        + glob.glob(os.path.join(ROOT, 'pokopia_*.py')) + [os.path.join(ROOT, 'launcher', 'backend', f) for f in ('pages.py', 'tools.py', 'cleaner.py')] + [os.path.join(ROOT, 'version.py')]
     for p in files:
         if os.path.basename(p) in SKIP:
             continue

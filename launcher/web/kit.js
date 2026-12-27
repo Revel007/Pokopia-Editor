@@ -2,7 +2,8 @@
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-/** Makes the children of `node` those of `html`, keeping what is the same: focus, scrolling, typed text and loaded pictures stay. */
+/** Makes the children of `node` those of `html`, keeping what is the same: focus, scrolling, typed text and loaded pictures stay.
+ *  What is in an element with data-own is left alone: something else fills it. */
 export function morph(node, html) {
   const next = document.createElement('template');
   next.innerHTML = html;
@@ -34,6 +35,7 @@ function same(have, want) {
   for (const { name } of [...have.attributes]) if (!want.hasAttribute(name)) have.removeAttribute(name);
   for (const { name, value } of [...want.attributes]) if (have.getAttribute(name) !== value) have.setAttribute(name, value);
   if (have.nodeName === 'INPUT') { if (have !== document.activeElement || have.type === 'range') have.value = want.getAttribute('value') ?? ''; return; }
+  if (have.hasAttribute('data-own')) return;
   children(have, want);
   if (have.nodeName === 'SELECT') have.value = want.value;
 }

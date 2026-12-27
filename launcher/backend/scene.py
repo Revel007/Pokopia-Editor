@@ -2,15 +2,20 @@
 the editor's own 3D view (gui/view3d.py), sent whole. The page shows nothing before all of it is there."""
 import functools
 import io
+import struct
 
 import pages
 import pokopia_extras as px
+import pokopia_island as pi
+from gui import maprender as mr
+from gui import mapwork as mw
 from gui import mesh3d as m3
 from gui import models3d as md
 from gui import scene3d as s3
 from gui.i18n import tr
 
 PORTRAIT = 64
+ARROW = struct.Struct('<7f')        # a facing arrow on the flat map: its tip, size and direction (x, z), the top of its object
 
 
 class Stopped(Exception):
@@ -21,6 +26,25 @@ def used_rows(atlas, size):
     """How many rows of the icon picture hold something (it has room for 676 items, most islands use a few)."""
     end = len(atlas.rstrip(b'\0'))
     return min(size, max(1, -(-end // (size * 4))))
+
+
+def arrows(isl, zone):
+    """Which way furniture, lights and buildings face, as small triangles inside their footprints (gui/pages/map.py,
+    draw_arrow)."""
+    ox, oz = zone.box[:2]
+    out = bytearray()
+    for o in isl.objects:
+        if (o.x >> 5, o.z >> 5) not in zone.chunks or not mw.faces(o) or mr.object_style(o) in ('fence', 'plant', 'flat'):
+            continue
+        x0, z0, x1, z1 = o.box
+        w, d = x1 - x0 + 1, z1 - z0 + 1
+        fx, fz = pi.FRONT[o.dir & 3]
+        far, side = (w / 2, d) if fx else (d / 2, w)
+        size = max(0.22, min(0.55, min(far, side / 2) * 0.62))
+        # above the model, or the icon lying there when it has none
+        y = o.y + max(o.h, 0.65 * max(w, d)) + 0.4
+        out += ARROW.pack(x0 - ox + w / 2 + fx * (far - 0.06), y, z0 - oz + d / 2 + fz * (far - 0.06), size, fx, fz, o.y + o.h)
+    return bytes(out)
 
 
 class Models:
@@ -99,7 +123,8 @@ class Scene:
             draws.append([k, *lods[0], *lods[-1], len(inst), len(data) // md.INSTANCE.size])
             inst += data
         rows = used_rows(om.atlas, om.atlas_size) if om.cards else 1
-        bufs.update(boxes=om.boxes, cards=om.cards, atlas=om.atlas[:rows * om.atlas_size * 4], instances=bytes(inst))
+        bufs.update(boxes=om.boxes, cards=om.cards, atlas=om.atlas[:rows * om.atlas_size * 4], instances=bytes(inst),
+                    arrows=arrows(isl, zone))
         return bufs, {'draws': draws, 'atlas_rows': rows, **info}
 
     def _heights(self):
@@ -118,7 +143,7 @@ class Scene:
         bufs['heights'], w, d = self._heights()
         return bufs, {**info, 'origin': list(zone.box[:2]), 'size': [w, d], 'ground': ground(self.isl, zone), 'ocean': zone.kind != 'center',
                       'block_size': m3.TEX, 'max_layers': s3.LAYERS, 'atlas_size': m3.ATLAS,
-                      'strides': {'box': m3.BOX, 'card': m3.CARD, 'vertex': md.VERTEX, 'instance': md.INSTANCE.size}}
+                      'strides': {'box': m3.BOX, 'card': m3.CARD, 'vertex': md.VERTEX, 'instance': md.INSTANCE.size, 'arrow': ARROW.size}}
 
     def changes(self, cols, objects):
         """Blocks changed in these world columns, and the placed objects if `objects`."""
@@ -136,6 +161,18 @@ class Scene:
             b, i = self._objects()
             bufs.update(b)
             info.update(i)
+        return bufs, info
+
+
+class Small(Scene):
+    """A scene of its own beside the island: one item, or a blueprint (gui/sandbox.py). Nothing new comes into it later."""
+
+    def __init__(self, sandbox, lib):
+        super().__init__(sandbox, sandbox.zones[0], lib)
+
+    def all(self, step=lambda f: None):
+        bufs, info = super().all(step)
+        info.update(max_layers=3 * (len(self.slots) + 1), fit=list(self.isl.fit_box))
         return bufs, info
 
 

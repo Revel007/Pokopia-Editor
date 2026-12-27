@@ -33,15 +33,20 @@ export class Labels {
     if (canvas.width !== Math.round(w * k) || canvas.height !== Math.round(h * k)) { canvas.width = Math.round(w * k); canvas.height = Math.round(h * k); }
     p.setTransform(k, 0, 0, k, 0, 0);
     p.clearRect(0, 0, w, h);
+    this.shown = this.paint(p, viewProj, camera, cut, w, h);
+  }
+
+  /** Puts them on any paper of w by h pixels; returns the ones there was room for. away: as if all were this far away. */
+  paint(p, viewProj, camera, cut, w, h, away = null) {
     const eye = camera.eye(), seen = [];
-    p.font = `600 12px ${getComputedStyle(canvas).fontFamily}`;
+    p.font = `600 12px ${getComputedStyle(this.canvas).fontFamily}`;
     p.textAlign = 'center';
     p.textBaseline = 'middle';
     for (const l of this.items) {
       if (!this.show[l.kind] || l.y > cut + 2) continue;
       const c = transform(viewProj, [l.x, l.y, l.z]);
       if (c[3] <= 0.1) continue;
-      const x = (c[0] / c[3] / 2 + 0.5) * w, y = (0.5 - c[1] / c[3] / 2) * h, far = Math.hypot(eye[0] - l.x, eye[1] - l.y, eye[2] - l.z);
+      const x = (c[0] / c[3] / 2 + 0.5) * w, y = (0.5 - c[1] / c[3] / 2) * h, far = away ?? Math.hypot(eye[0] - l.x, eye[1] - l.y, eye[2] - l.z);
       if (x < -60 || x > w + 60 || y < -60 || y > h + 60 || (l.kind === 'habitat' && far > 170)) continue;
       seen.push({ l, x, y, far });
     }
@@ -59,20 +64,20 @@ export class Labels {
       if (named) taken.push(name);
       shown.push({ ...s, face, size, name: named ? name : null });
     }
-    this.shown = shown;
     for (const { l, x, y, far, face, size, name } of [...shown].reverse()) {
       p.globalAlpha = Math.max(0.4, Math.min(1, 1.6 - far / 500));
-      if (face) this.face(l.image, x, y, size);
-      if (name) this.name(l, name);
+      if (face) this.face(p, l.image, x, y, size);
+      if (name) this.name(p, l, name);
     }
     p.globalAlpha = 1;
+    return shown;
   }
 
   /** The resident whose picture is at a point of the canvas (in CSS pixels), or null. */
   at(px, py) { return this.shown.find(({ x, y, face, size }) => face && Math.hypot(px - x, py - (y - size / 2 - 6)) <= size / 2 + 2)?.l ?? null; }
 
-  face(image, x, y, size) {
-    const p = this.paper, cy = y - size / 2 - 6, f = (size * 0.92) / Math.max(image.width, image.height);
+  face(p, image, x, y, size) {
+    const cy = y - size / 2 - 6, f = (size * 0.92) / Math.max(image.width, image.height);
     p.fillStyle = '#0a1018c8';
     p.beginPath();
     p.arc(x, cy, size / 2 + 2, 0, 2 * Math.PI);
@@ -88,8 +93,8 @@ export class Labels {
     p.restore();
   }
 
-  name(l, [x, y, w, h]) {
-    const p = this.paper, home = l.kind === 'home';
+  name(p, l, [x, y, w, h]) {
+    const home = l.kind === 'home';
     p.fillStyle = home ? '#0a1018be' : '#1a5c48c8';
     p.beginPath();
     p.roundRect(x, y, w, h, h / 2);

@@ -57,6 +57,7 @@ export class Camera {
   yaw = 0.7;
   pitch = 0.75;
   dist = 200;
+  closest = 4;       // smallest distance
   flat = false;      // straight from above without perspective: the map in 2D
   goal = null;
 
@@ -67,7 +68,7 @@ export class Camera {
     if (target) g.target = [...target];
     if (yaw != null) g.yaw = yaw;
     if (pitch != null) g.pitch = Math.max(-0.2, Math.min(1.53, pitch));
-    if (dist != null) g.dist = Math.max(4, Math.min(3000, dist));
+    if (dist != null) g.dist = Math.max(this.closest, Math.min(3000, dist));
     this.goal = g;
     if (now) Object.assign(this, { target: [...g.target], yaw: g.yaw, pitch: g.pitch, dist: g.dist });
   }
@@ -88,6 +89,9 @@ export class Camera {
     }
     return true;
   }
+
+  /** How many pixels a block is wide on the flat map, in a picture that is `height` pixels high. */
+  scale(height) { return height / (2 * this.dist * Math.tan((this.fov * Math.PI) / 360)); }
 
   eye() {
     if (this.flat) return [this.target[0], this.target[1] + this.dist, this.target[2]];

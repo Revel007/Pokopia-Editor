@@ -21,7 +21,9 @@ from tests.test_coop_worlds import write_common
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'launcher', 'backend'))
+import scene  # noqa: E402
 import session  # noqa: E402
+import tools  # noqa: E402
 
 GROUND, TOP = 3, 40              # field grass up to this height
 
@@ -229,14 +231,113 @@ class MapTests(unittest.TestCase):
         self.assertEqual([p['name'] for p in prints[1:]], ['One: block'])
         self.assertTrue(prints[1]['picture'].startswith('data:image/png'))
         key = prints[1]['id']
-        clean = self.ask('map', get='clean', id=key)
-        self.assertEqual((clean['kept'], clean['all'], len(clean['kinds'])), (1, 1, 1))
-        self.act('blueprint', do='clean', id=key, name='x', kinds=[clean['kinds'][0]['id']])
-        self.assertEqual(self.said, [['Nothing would be left', 'err']])
         self.act('blueprint', do='rename', id=key, name='Two')
         self.act('blueprint', do='choose', id=key)
         self.act('blueprint', do='delete', id=key)
         self.assertEqual(len(self.ask('map', get='blueprints')['blueprints']), 1)
+
+    def blueprint(self):
+        """Three blocks in a row and one on top of the first, copied: its first block is at x 8, z 8 of the area."""
+        self.act('tool', tool='paint')
+        self.act('set', block=next(b['id'] for b in self.ask('map', get='blocks')['blocks'] if not b['ground']))
+        for x in (8, 9, 10, 8):
+            self.click(x, 8)
+        self.act('tool', tool='select')
+        self.point('down', 8, 8, shift=True)
+        self.point('move', 10, 8, shift=True)
+        self.point('up', 10, 8, shift=True)
+        self.act('selection', do='copy')
+        self.ask('map', get='blueprints')
+
+    def clean(self, **args):
+        out = self.ask('map', get='clean', tag=5, **args)
+        self.aside = {k.split(' ')[2]: v for k, v in self.bufs.items() if k.startswith('beside 5 ')}
+        self.state = out.get('state', getattr(self, 'state', None))
+        return out
+
+    def test_cleaning_up_a_blueprint(self):
+        self.blueprint()
+        out = self.clean(open='clip')
+        s = self.state
+        self.assertEqual(([k['count'] for k in s['kinds']], [h['count'] for h in s['heights']], s['undo']), ([4], [1, 3], False))
+        self.assertEqual((len(self.aside['blocks']) > 0, out['max_layers'], len(out['fit'])), (True, 6, 6))
+        c = self.s.tools.cleaner
+        top = [v + 0.5 for v in c.box3(c.st.parts[-1][2])[:3]]
+
+        def point(kind, dx=0, **more):
+            return self.clean(do='point', kind=kind, ray=[top[0] + dx, 200, top[2], 0, -1, 0], distance=20, **more)
+        out = point('move')
+        self.assertEqual((out['over'], 'state' in out, 'changes' in out), (c.st.describe(c.st.parts[-1], False), False, False))
+        self.assertTrue(point('down')['taken'])
+        out = point('up')
+        self.assertIn('changes', out)
+        self.assertEqual((self.state['kinds'][0]['kept'], self.state['undo']), (3, True))
+        self.assertIn('put it back', point('move')['over'])          # its outline is still there
+        point('right')
+        self.assertEqual(self.state['kinds'][0]['kept'], 4)
+        self.clean(do='undo')
+        self.assertEqual(self.state['kinds'][0]['kept'], 3)
+        self.clean(do='gone', on=False)
+        point('down')                                                # a stroke over the row
+        point('move', 1)
+        point('move', 2)
+        point('up', 2)
+        self.assertEqual((self.state['left'], self.state['kinds'][0]['kept']), (False, 0))
+        self.act('blueprint', do='clean', id='clip', how='copy')
+        self.assertEqual(self.said, [['Nothing would be left', 'err']])
+        self.clean(do='reset')
+        self.clean(do='group', group='heights', id=self.state['heights'][0]['id'], on=False)
+        self.assertEqual(self.state['kinds'][0]['kept'], 3)
+        self.clean(do='show', group='kinds', id=self.state['kinds'][0]['id'])
+        gold = len(self.aside['ghosts'])
+        self.clean(do='show', group=None, id=None)
+        self.assertEqual(gold - len(self.aside['ghosts']), 3 * 32)
+        lim = self.state['area']['limits']
+        self.clean(do='area', box=[lim[0], lim[1], lim[2], lim[0], 999, lim[5]])
+        self.assertEqual((self.state['area']['on'], self.state['take'], self.state['keep']), (True, 1, True))
+        self.clean(do='take', keep=True)
+        self.assertEqual((self.state['kinds'][0]['kept'], self.state['area']['on']), (1, False))
+        self.act('blueprint', do='clean', id='clip', how='new', name='Clean')
+        bp = self.s.tools.paste_bp
+        self.assertEqual((bp.name, bp.w, bp.d, len(bp.blocks)), ('Clean', 1, 1, 1))
+        self.ask('map', get='blueprints')
+        self.clean(open=bp.path)
+        self.act('blueprint', do='clean', id=bp.path, how='over')
+        self.assertEqual(len(self.ask('map', get='blueprints')['blueprints']), 2)       # the copy and the file
+        with self.assertRaises(ValueError):
+            self.clean(do='undo')                                    # nothing is open any more
+
+    def test_facing_arrows(self):
+        it = next(i for i in self.ask('map', get='items')['items'] if i['size'] == '2 × 1, 1 high' and tools.pit.category(i['item']) == 'furniture')
+        self.act('tool', tool='place')
+        self.act('set', var=it['id'], place_dir=1)
+        self.click(20, 20)
+        o = self.isl.objects[0]
+        x, y, z, size, fx, fz, top = scene.ARROW.unpack(self.s.tools.scene._objects()[0]['arrows'])
+        x0, _, x1, _ = o.box
+        self.assertEqual((fx, fz, top), (*pi.FRONT[1], TOP + 1 + o.h))
+        self.assertAlmostEqual(x + self.isl.zones[0].box[0], x1 + 1 - 0.06, 4)
+        self.assertGreater(y, top)
+
+    def test_the_preview_of_an_item(self):
+        it = self.item()
+        self.act('tool', tool='place')
+        self.act('set', var=it['id'], item_paint=[3, 0, 0])
+        self.assertEqual(self.panel['thing']['preview'], [it['id'], pi.pack_paint(3, 0, 0)])
+        with patch.object(tools.Tools, 'library', lambda s: None):
+            self.assertEqual(self.ask('map', get='item_model', tag=1, var=it['id'], extra=0), {'none': True})
+        lib = tools.md.library() if tools.md.built() else None
+        if lib is None:
+            self.skipTest('the game models are not built here')
+        with patch.object(tools.Tools, 'library', lambda s: lib):
+            item = next(i for i in self.ask('map', get='items')['items'] if i['item'] in lib.items and i['parts'])
+            info = self.ask('map', get='item_model', tag=1, var=item['id'], extra=0)
+            self.assertEqual((len(info['draws']), len(info['fit']), info['ocean']), (1, 6, False))
+            self.assertIn('beside 1 model_vertices', self.bufs)
+            first = self.bufs['beside 1 instances']
+            info = self.ask('map', get='item_model', tag=2, var=item['id'], extra=pi.pack_paint(3, 0, 0), have=item['id'])
+            self.assertNotIn('beside 2 model_vertices', self.bufs)      # only the colour is new
+            self.assertNotEqual((info['changes']['draws'], self.bufs['beside 2 instances']), (None, first))
 
     def test_undo_redo_saving_and_reading_again(self):
         names, real = iter(range(9)), ps.pw.backup_name      # several savings within one second
@@ -318,11 +419,10 @@ class MapTests(unittest.TestCase):
 
     def test_every_button_of_the_page_is_there(self):
         import re
-        import tools
         web = Path(ROOT, 'launcher', 'web')
-        js = ''.join((web / f).read_text(encoding='utf-8') for f in ('map.js', 'mappanels.js', 'pointer.js'))
+        js = ''.join((web / f).read_text(encoding='utf-8') for f in ('map.js', 'mappanels.js', 'pointer.js', 'cleaner.js', 'preview.js'))
         acts = set(re.findall(r"act\('(\w+)'", js))
-        gets = set(re.findall(r"(?:\bget|\.list)\('(\w+)'", js)) | set(re.findall(r"get: '(\w+)'", js))
+        gets = set(re.findall(r"(?:\bget|\.list)\('(\w+)'", js)) | set(re.findall(r"(?:get: |beside\()'(\w+)'", js))
         self.assertGreater(len(acts), 15)
         self.assertEqual({a for a in acts if not hasattr(tools.Tools, 'act_' + a)}, set())
         self.assertEqual({g for g in gets if not hasattr(tools.Tools, 'get_' + g)}, set())

@@ -2977,14 +2977,8 @@ class MapPage(mw.MapWork, Page):
             self._fit_stack()
 
     def show_preview(self):
-        """The preview: the item picked in its colours, or with Repaint the one under the pointer as it would become."""
-        o = self.isl().by_handle.get(self.hover_obj) if self.dyeing() and self.view_data and self.hover_obj is not None \
-            else None
-        if o is not None and pi.dyeable(o.item):
-            self.item_preview.set_object(o.var, pi.pack_paint(*self.dye_paint(o)))
-        elif not (self.dyeing() and self.item_preview.var):
-            paint = self.paint_for(self.place_var)
-            self.item_preview.set_object(self.place_var, pi.pack_paint(*paint) if paint else 0)
+        p = self.item_preview
+        p.set_object(*self.preview_of((p.var, p.extra)))
 
     def set_item_part(self, k):
         self.item_part = k

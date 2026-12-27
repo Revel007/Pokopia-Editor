@@ -1,10 +1,14 @@
 // Draws one area of an island with WebGL 2: the buffers of launcher/backend/scene.py, with the shaders and in the order of the
-// editor's own 3D view (gui/view3d.py). Draws only when something moved.
+// editor's own 3D view (gui/view3d.py). Draws only when something moved. A studio is the same for a small scene of its own (one item,
+// a blueprint): a plain background, and only the room on the graphics card that it needs.
 import { Camera, daylight, invert, lightMatrix, mul, sight, transform } from './camera.js';
 import { SHADERS } from './shaders.js';
 
 const UNITS = { lut: 1, tex: 2, shadowMap: 3, heights: 4, modelTex: 5, atlas: 6, capLayer: 7 };
-const SHADOW = 4096;
+const SHADOW = 4096, SMALL_SHADOW = 1024;
+const TILE = 1024;         // pictures of the whole map are made in squares of this size
+const ARROWS_FROM = 10;    // facing arrows on the flat map: from this many pixels per block
+const BLOCKS_FROM = 14;    // the grid shows every block from here, before that every chunk
 const FRAME = 80;          // floats of the shaders' Frame block
 const ALL = 127;           // the look-inside height that hides nothing
 const FACE = [[0, 1, 'u', 0], [1, 1, 'u', 4]];
@@ -14,6 +18,7 @@ const VERTEX = [[0, 3, 'f', 0], [1, 4, 'c', 12], [2, 2, 'f', 16], [3, 1, 'u', 24
 const INSTANCE = [[4, 3, 'f', 0], [5, 2, 'f', 12], [6, 4, 'c', 20], [7, 4, 'c', 24], [8, 4, 'c', 28], [9, 4, 'c', 32]];
 const GHOST = [[0, 3, 'f', 0], [1, 3, 'f', 12], [2, 4, 'c', 24], [3, 4, 'c', 28]];
 const GHOST_SIZE = 32;
+const ARROW = [[0, 3, 'f', 0], [1, 1, 'f', 12], [2, 2, 'f', 16], [3, 1, 'f', 24]];
 // how far away a pixel is, as a colour: what the pointer is over (Map3D.pointAt)
 const DEPTH = `${SHADERS['terrain.frag'].split('in vec3 v_uvl')[0]}in vec3 v_pos;
 out vec4 colour;
@@ -23,18 +28,69 @@ void main() {
   colour = v - v.yzww * vec4(1.0 / 255.0, 1.0 / 255.0, 1.0 / 255.0, 0.0);
 }`;
 
+// lines over the flat map: the grid, and one wherever the ground passes another 4 blocks of height
+export const LINES = `${SHADERS['cap.frag'].split('in vec3 v_pos')[0]}in vec3 v_pos;
+uniform sampler2D heights;
+uniform vec2 lines;       // blocks from one line of the grid to the next (0: no grid), whether to show heights
+out vec4 colour;
+float level(ivec2 c) {
+  if (c.x < 0 || c.y < 0 || c.x >= int(f.extra.z) || c.y >= int(f.extra.w)) return -1.0;
+  float h = floor(texelFetch(heights, c, 0).r * 255.0 + 0.5);
+  return h > 254.0 ? -1.0 : floor(h / 4.0);
+}
+void main() {
+  vec2 p = v_pos.xz, px = max(fwidth(p), vec2(1e-5));
+  colour = vec4(0.0);
+  if (lines.y > 0.5) {
+    ivec2 c = ivec2(floor(p));
+    float h = level(c), wide = max(0.09, min(0.5, 1.1 * px.x));
+    vec2 q = fract(p);
+    ivec2 d = ivec2(q.x < 0.5 ? -1 : 1, q.y < 0.5 ? -1 : 1);
+    vec2 e = min(q, 1.0 - q);
+    float x = level(c + ivec2(d.x, 0)), z = level(c + ivec2(0, d.y));
+    if (h >= 0.0 && (e.x < wide && x >= 0.0 && x != h || e.y < wide && z >= 0.0 && z != h)) colour = vec4(0.05, 0.08, 0.1, 0.6);
+  }
+  if (lines.x > 0.0) {
+    vec2 e = min(mod(p, lines.x), lines.x - mod(p, lines.x)) / px;
+    if (min(e.x, e.y) < 0.5) colour = mix(colour, vec4(1.0, 1.0, 1.0, 0.32), 0.8);
+  }
+  if (colour.a < 0.01) discard;
+}`;
+
+// a triangle in the footprint of an object, pointing the way it faces
+export const ARROW_ABOVE = `${SHADERS['ghost.vert'].split('layout(location = 0) in')[0]}layout(location = 0) in vec3 a_tip;
+layout(location = 1) in float a_size;
+layout(location = 2) in vec2 a_way;
+layout(location = 3) in float a_top;
+out vec3 v_part;
+void main() {
+  vec3 at = a_tip;
+  v_part = vec3(gl_VertexID == 0, gl_VertexID == 1, gl_VertexID == 2);
+  if (gl_VertexID > 0) at.xz += -a_way * a_size + vec2(-a_way.y, a_way.x) * (gl_VertexID == 1 ? 0.62 : -0.62) * a_size;
+  gl_Position = a_top > f.groundCol.w + 0.001 ? vec4(2.0, 2.0, 2.0, 1.0) : f.viewProj * vec4(at, 1.0);
+}`;
+export const ARROW_COLOUR = `${SHADERS['cap.frag'].split('in vec3 v_pos')[0]}in vec3 v_part;
+out vec4 colour;
+void main() {
+  vec3 e = v_part / max(fwidth(v_part), vec3(1e-5));
+  colour = min(e.x, min(e.y, e.z)) < 1.2 ? vec4(0.04, 0.055, 0.08, 0.8) : vec4(1.0, 1.0, 1.0, 0.92);
+}`;
+
 // on the flat map the icons lie down, as standing ones cannot be seen from straight above
 const STANDING = 'vec3 p = a_base + right * ((a - 0.5) * a_size.x) + vec3(0.0, b * a_size.y, 0.0);';
 export const LYING = SHADERS['cards.vert'].replace(STANDING, 'vec3 p = a_base + vec3((a - 0.5) * a_size.x, 0.6 * a_size.y, (0.5 - b) * a_size.y);');
 
 export class Map3D {
   camera = new Camera();
-  show = { objects: true, shadows: true, water: true, turning: false };
+  show = { objects: true, shadows: true, water: true, turning: false, grid: false, contours: false, arrows: false };
   onDraw = null;           // called after each picture (the labels follow it)
   onLost = null;           // the graphics card dropped everything: the scene has to come again
 
-  constructor(canvas) {
+  /** studio: the background colour of a small scene, [r, g, b] from 0 to 1; null for an island. */
+  constructor(canvas, studio = null) {
     this.canvas = canvas;
+    this.studio = studio;
+    this.shadowSize = studio ? SMALL_SHADOW : SHADOW;
     const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
     if (!gl) throw new Error('WebGL 2 is not available');
     this.gl = gl;
@@ -91,6 +147,10 @@ export class Map3D {
     for (const n of ['sky', 'terrain', 'ocean', 'water', 'shadow', 'boxes', 'boxshadow', 'cards', 'cap', 'models', 'modelshadow']) P[n] = this.program(n);
     P.lying = this.program('cards', 'cards', SHADERS['cards.frag'], LYING);
     for (const n of ['ghost', 'ghostx']) P[n] = this.program(n, 'ghost');
+    if (!this.studio) {
+      P.lines = this.program('lines', 'cap', LINES);
+      P.arrows = this.program('arrows', '', ARROW_COLOUR, ARROW_ABOVE);
+    }
     for (const n of ['terrain', 'water', 'boxes', 'models']) P[`${n}Depth`] = this.program(n, n, DEPTH);
     for (const [name, p] of Object.entries(P)) {        // asked for only now, so the driver can build them side by side
       if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) {
@@ -109,7 +169,7 @@ export class Map3D {
     gl.bufferData(gl.UNIFORM_BUFFER, FRAME * 4, gl.DYNAMIC_DRAW);
 
     this.shadow = this.texture('shadowMap', gl.TEXTURE_2D, gl.LINEAR, gl.LINEAR, gl.CLAMP_TO_EDGE);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT32F, SHADOW, SHADOW);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT32F, this.shadowSize, this.shadowSize);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LESS);
     this.shadowFrame = gl.createFramebuffer();
@@ -156,7 +216,7 @@ export class Map3D {
     this.lidCut = ALL;
     if (!keepCamera) this.fit(true);
     this.lightChanged();
-    this.paint(performance.now());     // the first picture is made before the page lifts its cover
+    if (this.canvas.isConnected) this.paint(performance.now());     // the first picture is made before the page lifts its cover
     if (gl.getError() === gl.OUT_OF_MEMORY) throw new Error('out of graphics memory');
   }
 
@@ -186,6 +246,8 @@ export class Map3D {
       s.parts.cards = this.plain(data.cards, strides.card, CARD);
       const instances = this.buffer(data.instances);
       s.parts.instances = { buffer: instances };
+      this.drop(s.parts.arrows);
+      s.parts.arrows = this.studio ? null : this.plain(data.arrows, strides.arrow, ARROW);
       const model = (set, first, count, base, from, n) => ({ set, first: first * 4, count, n,
         array: this.array([[set.vertices, strides.vertex, base * strides.vertex, 0, VERTEX], [instances, strides.instance, from, 1, INSTANCE]], set.indices) });
       s.models = info.draws.map(([k, f, n, b, lf, ln, lb, from, count]) => [model(s.sets[k], f, n, b, from, count), model(s.sets[k], lf, ln, lb, from, count)]);
@@ -277,9 +339,15 @@ export class Map3D {
   /** The whole area from above, at an angle. */
   fit(now = false) {
     if (!this.scene) return;
-    const { size: [w, d], ground } = this.scene.info;
+    const { size: [w, d], ground, fit } = this.scene.info;
     this.camera.speed = 14;
     const flat = this.camera.flat, wide = this.canvas.width / this.canvas.height;
+    if (fit) {          // a small scene: all of it, from its front
+      const r = Math.hypot(fit[3] - fit[0], fit[4] - fit[1], fit[5] - fit[2]) / 2;
+      this.camera.set({ target: [0, 1, 2].map((i) => (fit[i] + fit[i + 3]) / 2), yaw: flat ? 0 : 0.45, pitch: 0.5,
+        dist: (r * 1.12) / Math.sin((this.camera.fov * Math.PI) / 360) / Math.max(0.2, Math.min(1, wide)) }, now);
+      return this.draw();
+    }
     this.camera.set({ target: [w / 2, ground, d / 2], yaw: flat ? 0 : 0.65, pitch: 0.68, dist: flat ? Math.max(d, w / wide) * 1.25 : Math.max(w, d) * 1.05 }, now);
     this.draw();
   }
@@ -317,13 +385,14 @@ export class Map3D {
   }
 
   // ---------------------------------------------------------------- one picture
-  uniforms(viewProj, now) {
-    const { gl, light: l } = this, { info } = this.scene, u = new Float32Array(FRAME);
+  uniforms(viewProj, now, camera = this.camera) {
+    const { gl, light: l } = this, { info } = this.scene, u = new Float32Array(FRAME), eye = camera.eye();
+    if (camera.flat) eye[1] = 1e5;          // straight above every spot: no glitter of the sun in the middle of the sea
     u.set(viewProj, 0);
     u.set(invert(viewProj) ?? viewProj, 16);
     u.set(this.lightView, 32);
-    u.set([...this.camera.eye(), now / 1000, ...l.sun, this.show.shadows ? 0.85 : 0, ...l.colour, l.exposure, ...l.top, 1,
-      ...l.horizon, 0.00045, ...l.ground, this.cut + 1, ...info.origin, 31.6, this.show.water && !this.simple ? 1 : 0, 1 / SHADOW, 0, ...info.size], 48);
+    u.set([...eye, now / 1000, ...l.sun, this.show.shadows ? 0.85 : 0, ...l.colour, l.exposure, ...l.top, 1,
+      ...l.horizon, camera.flat ? 0 : 0.00045, ...l.ground, this.cut + 1, ...info.origin, 31.6, this.show.water && !this.simple ? 1 : 0, 1 / this.shadowSize, 0, ...info.size], 48);
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.frame);
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, u);
   }
@@ -357,7 +426,7 @@ export class Map3D {
     gl.activeTexture(gl.TEXTURE0 + UNITS.shadowMap);
     gl.bindTexture(gl.TEXTURE_2D, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFrame);
-    gl.viewport(0, 0, SHADOW, SHADOW);
+    gl.viewport(0, 0, this.shadowSize, this.shadowSize);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(2, 2);
@@ -376,17 +445,29 @@ export class Map3D {
     if (show.turning) { camera.set({ yaw: camera.aim().yaw + dt * 0.1 }); moving = true; }
     moving = camera.step(dt) || moving;
     this.viewProj = camera.matrix(this.canvas.width / this.canvas.height);
-    this.uniforms(this.viewProj, now);
+    this.scenery(null, this.canvas.width, this.canvas.height, this.viewProj, now, camera, camera.scale(this.canvas.clientHeight), [s.marks, s.ghosts]);
+    this.onDraw?.(this.viewProj);
+    const again = moving || this.keys.size > 0 || (show.water && !this.simple && !this.still());
+    if (again) { this.watchSpeed(gap); this.draw(); }
+  }
+
+  /** Draws all there is into `frame` (null: the page). scale: pixels per block on the flat map; boxes: which of them. */
+  scenery(frame, w, h, viewProj, now, camera, scale, boxes) {
+    const { gl, scene: s, show } = this;
+    this.uniforms(viewProj, now, camera);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LESS);
     gl.depthMask(true);
     if (this.shadowOld && show.shadows) this.drawShadows();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+    gl.viewport(0, 0, w, h);
+    if (this.studio) gl.clearColor(...this.studio, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.disable(gl.DEPTH_TEST);
-    this.part('sky', { array: this.empty, count: 1 }, 3);
-    gl.enable(gl.DEPTH_TEST);
+    if (!this.studio) {
+      gl.disable(gl.DEPTH_TEST);
+      this.part('sky', { array: this.empty, count: 1 }, 3);
+      gl.enable(gl.DEPTH_TEST);
+    }
     gl.enable(gl.CULL_FACE);
     this.ground('terrain', 'blocks');
     if (show.objects) this.part('boxes', s.parts.boxes, 36);
@@ -398,23 +479,30 @@ export class Map3D {
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
     this.ground('water', 'water');
-    this.boxes(s);
+    if (camera.flat && !this.studio) {
+      gl.disable(gl.DEPTH_TEST);
+      if (show.grid || show.contours) {
+        gl.useProgram(this.programs.lines);
+        gl.uniform2f(gl.getUniformLocation(this.programs.lines, 'lines'), show.grid ? (scale >= BLOCKS_FROM ? 1 : 32) : 0, show.contours ? 1 : 0);
+        this.part('lines', { array: this.empty, count: 1 }, 6);
+      }
+      gl.enable(gl.DEPTH_TEST);
+      if (show.arrows && show.objects && scale >= ARROWS_FROM) this.part('arrows', s.parts.arrows, 3);
+    }
+    this.boxes(boxes);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
-    this.onDraw?.(this.viewProj);
-    const again = moving || this.keys.size > 0 || (show.water && !this.simple && !this.still());
-    if (again) { this.watchSpeed(gap); this.draw(); }
   }
 
   /** What a click would do, over everything: first faintly where the island hides it, then where it shows. */
-  boxes(s) {
+  boxes(sets) {
     const { gl } = this;
-    if (!s.ghosts && !s.marks) return;
+    if (!sets.some((b) => b)) return;
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(-1, -1);
     for (const [program, func] of [['ghostx', gl.GREATER], ['ghost', gl.LEQUAL]]) {
       gl.depthFunc(func);
-      for (const b of [s.marks, s.ghosts]) this.part(program, b, 36);
+      for (const b of sets) this.part(program, b, 36);
     }
     gl.depthFunc(gl.LESS);
     gl.disable(gl.POLYGON_OFFSET_FILL);
@@ -423,10 +511,53 @@ export class Map3D {
   /** No water in this area moves. */
   still() { for (const c of this.scene.chunks.values()) if (c.water) return false; return true; }
 
-  /** What is on the screen now, as a PNG (data: address). */
-  picture() {
-    this.paint(performance.now());
-    return this.canvas.toDataURL('image/png');
+  /** A picture of the scene as a canvas of w by h pixels, without what the tools show. overlays: with the lines, arrows and marks. */
+  picture(camera, w, h, overlays = true) {
+    const { gl, scene: s, show } = this, out = Object.assign(document.createElement('canvas'), { width: w, height: h });
+    if (!s || gl.isContextLost()) return out;
+    const paper = out.getContext('2d'), whole = camera.matrix(w / h), size = Math.min(TILE, Math.max(w, h));
+    if (!overlays) this.show = { ...show, grid: false, contours: false, arrows: false };
+    const many = gl.createFramebuffer(), one = gl.createFramebuffer(), stores = [];
+    const store = (frame, at, samples, format) => {
+      const b = gl.createRenderbuffer();
+      stores.push(b);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+      gl.bindRenderbuffer(gl.RENDERBUFFER, b);
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, format, size, size);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, b);
+    };
+    store(many, gl.COLOR_ATTACHMENT0, 4, gl.RGBA8);
+    store(many, gl.DEPTH_ATTACHMENT, 4, gl.DEPTH_COMPONENT24);
+    store(one, gl.COLOR_ATTACHMENT0, 0, gl.RGBA8);
+    for (let y = 0; y < h; y += size) for (let x = 0; x < w; x += size) {
+      // that square of the picture fills the frame, its first line at the bottom: the order putImageData wants
+      const a = w / size, b = -h / size, only = new Float64Array([a, 0, 0, 0, 0, b, 0, 0, 0, 0, 1, 0, (w - 2 * x) / size - 1, (h - 2 * y) / size - 1, 0, 1]);
+      gl.frontFace(gl.CW);          // upside down, the other way round
+      this.scenery(many, size, size, mul(only, whole), this.last, camera, camera.scale(h), [overlays ? s.marks : null]);
+      gl.frontFace(gl.CCW);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, many);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, one);
+      gl.blitFramebuffer(0, 0, size, size, 0, 0, size, size, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, one);
+      const wide = Math.min(size, w - x), high = Math.min(size, h - y), bytes = new Uint8ClampedArray(wide * high * 4);
+      gl.readPixels(0, 0, wide, high, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+      for (let i = 3; i < bytes.length; i += 4) bytes[i] = 255;
+      paper.putImageData(new ImageData(bytes, wide, high), x, y);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    stores.forEach((b) => gl.deleteRenderbuffer(b));
+    [many, one].forEach((f) => gl.deleteFramebuffer(f));
+    this.show = show;
+    this.draw();
+    return out;
+  }
+
+  /** The whole area from straight above, `margin` blocks around it, `scale` pixels per block: [camera, width, height]. */
+  above(scale, margin = 8) {
+    const { size: [w, d], ground } = this.scene.info, c = new Camera(), h = d + 2 * margin;
+    c.flat = true;
+    c.set({ target: [w / 2, ground, d / 2], yaw: 0, dist: h / (2 * Math.tan((c.fov * Math.PI) / 360)) }, true);
+    return [c, Math.round((w + 2 * margin) * scale), Math.round(h * scale)];
   }
 
   /** The line of sight through a point of the picture (0..1 from the left and the top), in blocks of the area. */

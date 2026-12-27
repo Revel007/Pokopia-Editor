@@ -18,12 +18,15 @@ import pokopia_extras as px
 import pokopia_island as pi
 import pokopia_items as pit
 import pokopia_save as ps
+from cleaner import Cleaner
 from gui import boxgrips as grips
 from gui import i18n
 from gui import mapwork as mw
 from gui import mesh3d as m3
-from gui.bpparts import Parts
+from gui import models3d as md
 from gui.i18n import tr
+from gui.sandbox import item_scene
+from scene import Small
 
 GHOST = struct.Struct('<6f8B')      # a box of the page's 3D view: lower corner, size, fill rgba, edge rgba
 MAX_GHOSTS, MAX_MARKS, MAX_WALK = 60000, 20000, 150000
@@ -56,6 +59,28 @@ class LayerHit(m3.Hit):
 
     def target(self):
         return self.x, self.y, self.z
+
+
+def first_hit(isl, zone, ray, cut=127, objects=True, liquids=False):
+    """What a ray meets first in a zone: an m3.Hit, or None."""
+    o, d = ray
+    b = m3.raycast(isl, o, d, cut=cut, liquids=liquids)
+    ob = m3.pick_object(isl, o, d, b[4] if b else 3000.0, cut, zone) if objects else None
+    if ob is not None:
+        obj, t = ob
+        p = tuple(o[i] + d[i] * t for i in range(3))
+        x0, z0, x1, z1 = obj.box
+        x, z = min(max(math.floor(p[0]), x0), x1), min(max(math.floor(p[2]), z0), z1)
+        y, n = min(max(math.floor(p[1]), obj.y), obj.y + obj.h - 1), (0, 1, 0)
+    elif b is not None:
+        x, y, z, n, t = b
+        obj, p = None, tuple(o[i] + d[i] * t for i in range(3))
+    else:
+        return None
+    if (x >> 5, z >> 5) not in zone.chunks:
+        return None             # another area of the file, far off and not drawn here
+    c = isl.get_cell(x, y, z)
+    return m3.Hit(x, z, (p[0], p[2]), y=y, n=n, bid=c & pi.ID_MASK if c is not None else None, obj=obj, p=p, ray=ray)
 
 
 class Tools(mw.MapWork):
@@ -244,7 +269,6 @@ class Tools(mw.MapWork):
     def hit_at(self, ray, objects=True, liquids=False):
         """What a ray (world cells, unit direction) meets first, as gui/view3d.py finds it: a Hit, or None for the sky."""
         isl, cut = self.isl(), self.isl().cut
-        o, d = ray
         if self.in_layer():
             h = m3.plane_hit(ray, self.view_y + (0 if self.op3d == 'put' or self.tool == 'place' else 1))
             if h is None or (h.x >> 5, h.z >> 5) not in self.zone.chunks:
@@ -252,23 +276,7 @@ class Tools(mw.MapWork):
             c = isl.get_cell(h.x, self.view_y, h.z)
             return LayerHit(h.x, h.z, h.pt, y=self.view_y, n=(0, 1, 0), bid=c & pi.ID_MASK if c is not None else None,
                             p=(h.pt[0], self.view_y, h.pt[1]), ray=ray)
-        b = m3.raycast(isl, o, d, cut=cut, liquids=liquids)
-        ob = m3.pick_object(isl, o, d, b[4] if b else 3000.0, cut, self.zone) if objects else None
-        if ob is not None:
-            obj, t = ob
-            p = tuple(o[i] + d[i] * t for i in range(3))
-            x0, z0, x1, z1 = obj.box
-            x, z = min(max(math.floor(p[0]), x0), x1), min(max(math.floor(p[2]), z0), z1)
-            y, n = min(max(math.floor(p[1]), obj.y), obj.y + obj.h - 1), (0, 1, 0)
-        elif b is not None:
-            x, y, z, n, t = b
-            obj, p = None, tuple(o[i] + d[i] * t for i in range(3))
-        else:
-            return None
-        if (x >> 5, z >> 5) not in self.zone.chunks:
-            return None             # another area of the file, far off and not drawn here
-        c = isl.get_cell(x, y, z)
-        return m3.Hit(x, z, (p[0], p[2]), y=y, n=n, bid=c & pi.ID_MASK if c is not None else None, obj=obj, p=p, ray=ray)
+        return first_hit(isl, self.zone, ray, cut, objects, liquids)
 
     def drag_hit(self, ray):
         """For a drag: on its plane when it keeps to one height, else what the pointer is on."""
@@ -737,31 +745,72 @@ class Tools(mw.MapWork):
             os.remove(bp.path)
             if self.paste_bp is bp:
                 self.paste_bp = self.paste_plan = None
-        elif do == 'clean':
-            res = self._cleaned(bp, a).result(a['name'].strip() or bp.name)
-            if res is None:
+        elif do == 'clean':         # {how: new (with a name), over or copy}: what its clean-up keeps
+            how, res = a['how'], self.cleaner and self.cleaner.bp is bp and self.cleaner.st.result((a.get('name') or '').strip() or bp.name)
+            if not res:
                 raise ValueError('Nothing would be left')
-            pbp.save_new(res)
-            self.paste_bp = res
-            self.say(f'Blueprint saved: {res.name}  ({res.describe()})')
+            if how == 'copy':
+                self.clip = res
+                self.say(f'Copy cleaned: {res.describe()}. Ctrl+V to paste.', 'info')
+            else:
+                res.save(bp.path) if how == 'over' and bp.path else pbp.save_new(res)
+                self.say(f'Blueprint saved: {res.name}  ({res.describe()})')
+            self.paste_bp, self.paste_plan, self.cleaner = res, None, None
 
-    @staticmethod
-    def _cleaned(bp, a):
-        parts = Parts(bp)
-        kinds = {str(p[3]): p[3] for p in parts.parts}
-        parts.off_kinds = {kinds[k] for k in a.get('kinds', []) if k in kinds}
-        parts.off_heights = {int(y) for y in a.get('heights', [])}
-        return parts
+    # ---------------------------------------------------------------- small scenes beside the map
+    def library(self):
+        """The game models, or None: not built, or damaged."""
+        models = self.scene.models
+        return models.lib if models is not None else md.library() if md.built() else None
+
+    def get_item_model(self, a):
+        """One item for the preview of the Items tool: {tag, var, extra, have: the variation the page still has from the
+        last time}. {none}: it has no game model."""
+        var, extra, lib = int(a['var']), int(a.get('extra') or 0), self.library()
+        item = pi.part_size(var)[0]
+        if lib is None or item not in lib.items:
+            return {'none': True}
+        plate = ((62, 80, 102), (88, 112, 140)) if a.get('plate', True) else (None, None)
+        sb = item_scene(var, extra, lib.models[lib.items[item][0]][0], *plate, plate=plate[0] is not None)
+        old = self._item_model
+        if old is not None and old[0] == var == a.get('have') and old[1].models.lib is lib:
+            small = old[1]
+            small.isl.set_objects(sb.objects)
+            bufs, info = small.changes((), True)
+            info = {'changes': info}
+        else:
+            small = Small(sb, lib)
+            bufs, info = small.all()
+        if a.get('plate', True):
+            self._item_model = var, small
+        self.session.beside(a['tag'], bufs)
+        return info
+
+    _item_model = None          # (variation, its scene) that the page's preview shows
 
     def get_clean(self, a):
-        """The kinds and heights in a blueprint, for taking them out: {id, kinds, heights} already taken out."""
-        parts = self._cleaned(self._blueprint(a['id']), a)
-        kinds, heights, names = Counter(p[3] for p in parts.parts), Counter(p[4] for p in parts.parts), {}
-        for p in parts.parts:
-            names.setdefault(p[3], (parts.name(p), pi.block_item(p[3][1]) if p[0] == 'block' else max(0, p[3][1])))
-        return {'kinds': [{'id': str(k), 'name': tr(names[k][0]), 'picture': pages.item_picture(names[k][1]), 'count': n} for k, n in kinds.most_common()],
-                'heights': [{'y': y, 'count': n} for y, n in sorted(heights.items(), reverse=True)],
-                'kept': len(parts.kept_parts()), 'all': len(parts.parts)}
+        """The clean-up of a blueprint (cleaner.py): {open: id} starts it, {do: ...} is something in its dialog, {close} ends it."""
+        if a.get('close'):
+            self.cleaner = None
+            return {}
+        info = {}
+        if a.get('open'):
+            self.cleaner = Cleaner(self._blueprint(a['open']), self.library())
+            bufs, info = self.cleaner.small.all()
+            self.session.beside(a['tag'], bufs)
+        elif self.cleaner is None:
+            raise ValueError('That blueprint is gone.')
+        else:
+            self.cleaner.do(a, self._hit_beside)
+        bufs, m = self.cleaner.reply(GHOST.pack)
+        self.session.beside(a['tag'], bufs)
+        return {**info, **m}
+
+    cleaner = None
+
+    @staticmethod
+    def _hit_beside(isl, zone, ray, plane):
+        return first_hit(isl, zone, ray, liquids=True) if plane is None else m3.plane_hit(ray, plane)
 
     # ---------------------------------------------------------------- residents and their homes
     def get_residents(self, a):
@@ -949,8 +998,9 @@ class Tools(mw.MapWork):
         if t == 'place':
             var = self.place_var
             item = pi.part_size(var)[0] if var else 0
+            self.previewed = list(self.preview_of(self.previewed))
             out['thing'] = {'var': var, 'dir': self.place_dir, 'paint': self.item_paint, 'part': self.item_part, 'dye': self.dye_only,
-                            'parts': 3 if self.dye_only else pi.paint_parts(item) or 0 if item else 0}
+                            'parts': 3 if self.dye_only else pi.paint_parts(item) or 0 if item else 0, 'preview': self.previewed}
         elif t == 'paint':
             out['thing'] = {'block': self.paint_block, 'colour': self.block_color, 'paints': bool(pi.takes_paint(self.paint_block)), 'op': self.op3d,
                             'size': self.brush, 'repaint': self.repaint, 'same': self.fill_same_height}
@@ -973,6 +1023,8 @@ class Tools(mw.MapWork):
                            'only': self.matches.index(self.only) if self.only else None, 'select': sum(len(m.handles) for m in ch),
                            'block': max((b for b in blocks[0].bids), key=lambda b: counts[b]) if len(blocks) == 1 else None, 'stops': len(self.stops), 'at': self.at}
         return out
+
+    previewed = (None, 0)
 
     def ghosts(self):
         boxes, tag = self.previews3d()

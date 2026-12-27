@@ -130,3 +130,19 @@ test('the pointer: one message at a time, and the camera takes what the tool doe
   p.answer({ n: 999, rest: true });
   p.dispose();
 });
+
+test('the lines and arrows of the flat map are whole shaders', async () => {
+  const { ARROW_ABOVE, ARROW_COLOUR, LINES } = await import('../launcher/web/map3d.js');
+  for (const s of [ARROW_ABOVE, ARROW_COLOUR, LINES]) {
+    assert.ok(s.startsWith('#version 300 es') && s.includes('uniform Frame'));
+    assert.equal(s.split('void main()').length, 2);
+  }
+});
+
+test('on the flat map a block is as wide as the picture says', () => {
+  const c = new Camera();
+  c.flat = true;
+  c.set({ target: [50, 40, 50], yaw: 0, dist: 80 }, true);
+  const m = c.matrix(2), at = (x) => transform(m, [x, 40, 50])[0];
+  near([(at(51) - at(50)) * 1000 / 2], [c.scale(500)], 1e-6);     // 1000 by 500 pixels
+});

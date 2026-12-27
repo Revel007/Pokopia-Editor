@@ -21,6 +21,7 @@ from gui import boxsel
 from gui import theme as T
 from gui import widgets as W
 from gui.bpparts import Parts
+from gui.bpstage import Stage
 from gui.dialogs import Dialog
 
 VIEWS = (('3d', '3D', 'Look around it, as on the Island Map'), ('top', 'Top', 'Look down on it'),
@@ -348,36 +349,35 @@ class Canvas(QWidget):
         super().keyPressEvent(e)
 
 
-class Scene:
-    """The blueprint in 3D: a Sandbox island (gui/preview3d.py) in the Island Map's 3D view, whose editor hooks this is."""
+class Scene(Stage):
+    """The blueprint (gui/bpstage.py) in the Island Map's 3D view, whose editor hooks this is."""
 
     def __init__(self, dlg):
-        from gui.preview3d import SEA, Sandbox, grid_plate, shade
         from gui.view3d import View3D
-        self.dlg, self.st = dlg, dlg.st
-        bp = self.st.bp
-        x0, y0, z0, x1, y1, z1 = self.all = self.st.bounds() or (0, 0, 0, bp.w - 1, 0, bp.d - 1)
-        m = 2                                   # free columns around it
-        tall = y1 - y0
-        self.off = (m - x0, (SEA if tall <= 126 - SEA else max(1, 126 - tall)) - y0, m - z0)
-        ox, oy, oz = self.off
-        w, d = x1 - x0 + 1, z1 - z0 + 1
-        self.isl = isl = Sandbox(w + 2 * m, d + 2 * m, bp.name)
-        isl.plate = grid_plate(m, m, w, d, y0 + oy, (29, 79, 134), (96, 142, 196))
-        isl.fit_box = (m, y0 + oy, m, m + w, y1 + 1 + oy, m + d)
-        self.objs = [isl.make_object(i + 1, o['var'], o['x'] + ox, o['y'] + oy, o['z'] + oz, o['dir'], o['extra'], o['cells'])
-                     for i, o in enumerate(bp.objects)]
-        self.at = {(x, y, z): i for i, (x, y, z, _) in enumerate(bp.blocks)}
-        self.part = {(p[0], p[1]): p for p in self.st.parts}
-        self.shown = {}                         # block index -> True while its block is in the scene
-        self.hover, self.drag, self.hot = None, None, None
+        super().__init__(dlg.st)
+        self.dlg = dlg
         v = self.view = View3D()
         v.intro, v.studio, v.shadow_size, v.animate = False, QColor(T.P['tile']), 2048, False
         v.lib_source, self._full, self._lib = self.library, None, None
         v.editor, v.on_key = self, dlg.key3d
         v.cam.closest = 1.5
         self.sync(first=True)
-        v.set_island(isl)
+        v.set_island(self.isl)
+
+    # the window keeps these, for its flat views too
+    area = property(lambda self: self.dlg.area)
+    show_gone = property(lambda self: self.dlg.show_gone)
+    highlight = property(lambda self: self.dlg.highlight)
+    look = property(lambda self: T.P)
+
+    def set_area(self, box):
+        self.dlg.set_area(box)
+
+    def edited(self):
+        self.dlg.refresh()
+
+    def tell(self, text):
+        self.dlg.show_hover(text)
 
     def library(self):
         """Only the models this blueprint needs, once the game models are loaded."""
@@ -390,67 +390,17 @@ class Scene:
 
     def sync(self, first=False):
         """Show what is kept now."""
-        st, isl, cols = self.st, self.isl, set()
-        ox, oy, oz = self.off
-        for p in st.parts:
-            if p[0] == 'block':
-                on = st.kept(p)
-                if self.shown.get(p[1], False) != on:
-                    self.shown[p[1]] = on
-                    x, y, z, c = st.bp.blocks[p[1]]
-                    isl.put_cell(x + ox, y + oy, z + oz, c if on else 0)
-                    cols.add((x + ox, z + oz))
-        isl.set_objects(self.objs[p[1]] for p in st.parts if p[0] == 'obj' and st.kept(p))
-        isl._rescan(cols)
+        cols = self.put_up()
         if not first:
             self.view.edited(cols, objects=True)
         self.redraw()
 
-    # ---------- what the pointer is on ----------
-    def part_of(self, hit):
-        if hit is None or hit.y is None:
-            return None
-        if hit.obj is not None:
-            return self.part.get(('obj', hit.obj.handle - 1))
-        i = self.at.get((hit.x - self.off[0], hit.y - self.off[1], hit.z - self.off[2]))
-        return self.part.get(('block', i))
-
-    def box3(self, b):
-        """A part's box in the scene: lower corner and size."""
-        ox, oy, oz = self.off
-        return b[0] + ox, b[1] + oy, b[2] + oz, b[3] + 1 + ox, b[4] + 1 + oy, b[5] + 1 + oz
-
-    def ghost_at(self, hit):
-        """The nearest part taken away one by one that the pointer is on, in front of what is still there."""
-        from gui.mesh3d import _ray_box
-        if not self.dlg.show_gone or self.view._mouse is None or not self.st.gone:
-            return None
-        ray = self.view._unit_ray(self.view._mouse)
-        if not ray:
-            return None
-        far = sum((a - b) ** 2 for a, b in zip(hit.p, ray[0])) ** 0.5 if hit is not None and hit.p else 1e9
-        best = None
-        for k in self.st.gone:
-            b = self.box3(self.part[k][2])
-            t = _ray_box(ray[0], ray[1], b[:3], b[3:])
-            if t is not None and t < far - 1e-3 and (best is None or t < best[0]):
-                best = (t, self.part[k])
-        return best[1] if best else None
-
-    def area3(self):
-        ox, oy, oz = self.off
-        a = self.dlg.area_box()
-        return a[0] + ox, a[1] + oy, a[2] + oz, a[3] + ox, a[4] + oy, a[5] + oz
-
-    def from3(self, b):
-        ox, oy, oz = self.off
-        return b[0] - ox, b[1] - oy, b[2] - oz, b[3] - ox, b[4] - oy, b[5] - oz
-
-    def handle_at(self):
+    def ray(self):
         v = self.view
-        ray = v._unit_ray(v._mouse) if v._mouse is not None else None
-        size = boxsel.handle_size(v.cam.goal_values()[3])
-        return (boxsel.pick_handle(ray, boxsel.handles(self.area3(), size)) if ray else None), ray, size
+        return v._unit_ray(v._mouse) if v._mouse is not None else None
+
+    def grip_size(self):
+        return boxsel.handle_size(self.view.cam.goal_values()[3])
 
     # ---------- the 3D view's hooks ----------
     def pick_mode(self):
@@ -460,115 +410,30 @@ class Scene:
         return False
 
     def plane3d(self):
-        return self.drag.get('plane') if self.drag else None
+        return self.plane()
 
     def press3d(self, hit, e):
         if e.button() == Qt.LeftButton:
-            key, ray, size = self.handle_at()
-            if key and not e.modifiers() & Qt.ShiftModifier:
-                full = tuple(a + b for a, b in zip(self.all, self.off * 2))
-                self.drag = dict(kind='grip', grip=boxsel.Drag(self.area3(), key, ray, size, full))
-                return True
-            if hit is None:
-                return False
-            if e.modifiers() & Qt.ShiftModifier:
-                self.drag = dict(kind='box', a=hit.pt, plane=hit.p[1] if hit.p else self.isl.fit_box[1])
-                return True
-            q = self.part_of(hit)
-            if q is None:
-                return False                    # the plate, the background: the camera turns
-            self.drag = dict(kind='take', take={(q[0], q[1]): q})
-            self.redraw()
-            return True
+            taken = self.press(hit, self.ray(), self.grip_size(), bool(e.modifiers() & Qt.ShiftModifier))
+            if taken:
+                self.redraw()
+            return taken
         if e.button() == Qt.RightButton:
-            g = self.ghost_at(hit)
-            if g:
-                self.st.snapshot()
-                self.st.gone.discard((g[0], g[1]))
-                self.st.changed()
-                self.dlg.refresh()
+            self.put_back(hit, self.ray())
             return True
         return False
 
     def move3d(self, hit, e):
-        d = self.drag
-        if d and d['kind'] == 'grip':
-            v = self.view
-            b = d['grip'].moved(v._unit_ray(v._mouse) if v._mouse is not None else None)
-            if b:
-                self.dlg.set_area(self.from3(b))
-            return
-        if d and d['kind'] == 'box':
-            if hit is not None:
-                ox, _, oz = self.off
-                xs, zs = sorted((d['a'][0] - ox, hit.pt[0] - ox)), sorted((d['a'][1] - oz, hit.pt[1] - oz))
-                a, c = self.all, self.dlg.area_box()
-                b = (max(a[0], int(xs[0] // 1)), c[1], max(a[2], int(zs[0] // 1)),
-                     min(a[3], int(xs[1] // 1)), c[4], min(a[5], int(zs[1] // 1)))
-                if b[0] <= b[3] and b[2] <= b[5]:
-                    self.dlg.set_area(b)
-            return
-        q = self.part_of(hit)
-        if d and d['kind'] == 'take':
-            # what goes is only taken out when the button comes up, so a stroke does not dig into what is behind
-            if q and (q[0], q[1]) not in d['take']:
-                d['take'][q[0], q[1]] = q
-                self.redraw()
-            return
-        hot = self.handle_at()[0]
-        g = self.ghost_at(hit) if not hot else None
-        h = None if hot else (g, True) if g else (q, False) if q else None
-        if h != self.hover or hot != self.hot:
-            self.hover, self.hot = h, hot
-            self.dlg.show_hover(self.st.describe(*h) if h else 'Drag: move this side of the area' if hot else '')
-            self.view.setCursor(Qt.PointingHandCursor if hot else Qt.ArrowCursor)
+        if self.move(hit, self.ray(), self.grip_size()):
+            self.view.setCursor(Qt.PointingHandCursor if self.hot else Qt.ArrowCursor)
             self.redraw()
 
     def release3d(self, hit, e):
-        d, self.drag = self.drag, None
-        if d and d['kind'] == 'take':
-            self.hover = None
-            self.st.take(list(d['take'].values()))
-            self.dlg.refresh()
+        self.release()
         self.redraw()
 
-    # ---------- previews ----------
     def redraw(self):
-        st, out = self.st, []
-
-        def add(x0, y0, z0, x1, y1, z1, c, fill, edge, grow=0.0):
-            e = tuple(min(255, int(v + (255 - v) * 0.55)) for v in c)
-            out.append((x0 - grow, y0 - grow, z0 - grow, x1 - x0 + 2 * grow, y1 - y0 + 2 * grow, z1 - z0 + 2 * grow,
-                        c + (fill,), e + (edge,)))
-
-        def rgb(name):
-            q = QColor(T.P[name])
-            return q.red(), q.green(), q.blue()
-        acc, bad, gold, sky = rgb('accent'), rgb('danger'), rgb('gold'), rgb('sky')
-        if self.dlg.show_gone:
-            for k in list(st.gone)[:12000]:
-                add(*self.box3(self.part[k][2]), (190, 205, 225), 10, 60)
-        if self.dlg.highlight:
-            for q in st.parts:
-                if self.dlg.highlight(q) and st.kept(q):
-                    add(*self.box3(q[2]), gold, 90, 240, 0.03)
-        d = self.drag
-        if d and d['kind'] == 'take':
-            for q in d['take'].values():
-                add(*self.box3(q[2]), bad, 120, 250, 0.04)
-        elif self.hover:
-            q, gone = self.hover
-            add(*self.box3(q[2]), acc if gone else bad, 70, 245, 0.04)
-        area = self.area3()
-        x0, y0, z0, x1, y1, z1 = area
-        if self.dlg.area:
-            add(x0, y0, z0, x1 + 1, y1 + 1, z1 + 1, sky, 34, 235, 0.03)
-        kept = st.kept_parts()
-        if kept and len(kept) < len(st.parts):
-            add(*self.box3(st.bounds(kept)), acc, 0, 150, 0.06)
-        if not d or d['kind'] != 'take':
-            boxsel.handle_previews(area, boxsel.handle_size(self.view.cam.goal_values()[3]), self.hot, add)
-        self.view.set_previews(out)
+        self.view.set_previews(self.boxes(self.grip_size()))
 
 
 class BlueprintCleaner(Dialog):

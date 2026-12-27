@@ -4,13 +4,17 @@ import { mark } from './icons.js';
 import { clicks, dialog, esc, matches, menu, morph } from './kit.js';
 import { Labels } from './labels.js';
 import { Map3D } from './map3d.js';
+import { MiniMap } from './minimap.js';
 import { openFile, Panels, TEXTS as PANEL_TEXTS, tipHtml, TOOLS } from './mappanels.js';
 import { Pieces } from './messages.js';
 import { Pointer } from './pointer.js';
 
-const VIEW = { models: true, shadows: true, water: true, turning: false, home: true, habitat: true, flat: false };
+const VIEW = { models: true, shadows: true, water: true, turning: false, home: true, habitat: true, flat: false, grid: false, contours: false, minimap: true, arrows: true };
 const SWITCHES = [['models', 'Game models'], ['home', 'Resident homes'], ['habitat', 'Habitats'], ['sources', 'Water sources'], ['walk', 'Walkable areas'], ['shadows', 'Sun shadows'], ['water', 'Moving water'],
   ['turning', 'Turn slowly']];
+// only on the flat map
+const FLAT = [['contours', 'Height lines'], ['grid', 'Grid'], ['minimap', 'Mini map'], ['arrows', 'Facing arrows']];
+const EXPORT = 8;          // pixels per block in a picture of the whole map
 const HELP = ['Middle drag: turn the camera (any tool)', 'Right drag: move  ·  Wheel: zoom', 'Double-click: look at a spot', 'W A S D, Q E: fly  ·  Shift: faster', 'Home: whole area', 'Controller: A click, X right-click, X + right stick zoom'];
 const FLY = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ShiftLeft', 'ShiftRight']);
 const MODES = [['all', 'All heights'], ['below', 'Look inside'], ['layer', 'One layer']];
@@ -21,18 +25,18 @@ export const page = {
   texts: ['Island Map', 'Island', 'Area', 'View', 'Whole area', 'Time of day', 'All of these', 'Nothing with that name here', 'Previous one', 'Next one (Enter)', 'Select all', 'Replace blocks…', 'Replace blocks', 'Replace', 'With',
     'Sub Area', 'Where', 'All sub areas', 'Painted blocks keep their colour', 'Search blocks', 'Save layout…', 'Load layout…', 'Load layout', 'Repair', 'Export PNG…', 'Choose folder…', 'Find on map', 'Walk', 'Swim', 'Blocked',
     'Building the 3D view…', 'This save has no island files.', 'This computer could not start 3D graphics.',
-    ...SWITCHES.map((s) => s[1]), ...MODES.map((s) => s[1]), ...HELP, ...PANEL_TEXTS],
+    ...SWITCHES.map((s) => s[1]), ...FLAT.map((s) => s[1]), ...MODES.map((s) => s[1]), ...HELP, ...PANEL_TEXTS],
   mount,
 };
 
 function mount(root, app) {
   const { ui, T } = app;
-  let scene = 0, wanted = null, shown = null, data = {}, pieces = new Pieces();
-  const view = { ...VIEW, ...app.start.view };
+  let scene = 0, tags = 0, wanted = null, shown = null, data = {}, pieces = new Pieces();
+  const view = { ...VIEW, ...app.start.view }, asides = {};
   let map = null, labels = null, gone = false, now = null, cutting = false;
   root.classList.add('pe-mappage');
   root.innerHTML = `<div class="pe-bar"></div><div class="pe-mapbody"><div class="pe-strip" role="toolbar"></div><section class="pe-card pe-options"></section>
-    <div class="pe-map"><canvas class="pe-3d" tabindex="0" data-pad-pointer></canvas><canvas class="pe-names"></canvas><div class="pe-tip" hidden></div><div class="pe-hint"></div>
+    <div class="pe-map"><canvas class="pe-3d" tabindex="0" data-pad-pointer></canvas><canvas class="pe-names"></canvas><canvas class="pe-mini" hidden></canvas><div class="pe-tip" hidden></div><div class="pe-hint"></div>
     <div class="pe-panel" hidden></div><div class="pe-found" hidden></div></div></div>`;
   const $ = (s) => root.querySelector(s);
   const canvas = $('.pe-3d'), panel = $('.pe-panel'), tip = $('.pe-tip'), hint = $('.pe-hint');
@@ -43,12 +47,19 @@ function mount(root, app) {
   /** A button of a panel. Mistakes come back as messages, so nothing has to be caught. */
   const act = (what, args = {}) => app.ask('map', { ...args, ...looking(), act: what }).catch((e) => app.say(e.message, true));
   const get = (what, args = {}) => app.ask('map', { ...args, ...looking(), get: what });
+  /** A question answered with bytes as well: [answer, { name: bytes }]. They come before the answer, under the number given here. */
+  const beside = async (what, args = {}) => {
+    const tag = ++tags;
+    const got = asides[tag] = {};
+    try { return [await get(what, { ...args, tag }), got]; } finally { delete asides[tag]; }
+  };
   const look = (at, size = 1) => {
     map.camera.speed = 8;
     map.camera.set({ target: at, dist: Math.min(map.camera.aim().dist, Math.max(45, size * 1.6)) });
     map.draw();
   };
-  const panels = new Panels(app, $('.pe-options'), act, get, look);
+  const panels = new Panels(app, $('.pe-options'), act, get, beside, look);
+  const mini = new MiniMap($('.pe-mini'), () => (shown ? map : null));
 
   /** Asks for an area; the editor waits until it is drawn. */
   function open(area, zone = 0, keepCamera = false) {
@@ -70,7 +81,7 @@ function mount(root, app) {
         map = new Map3D(canvas);
         labels = new Labels($('.pe-names'));
         map.camera.flat = view.flat;
-        map.onDraw = (viewProj) => { labels.draw(viewProj, map.camera, map.cut); pointer.drawn(viewProj); };
+        map.onDraw = (viewProj) => { labels.draw(viewProj, map.camera, map.cut); pointer.drawn(viewProj); mini.frame(); };
         map.onLost = () => { if (shown) open(shown.area, shown.zone, true); };
       }
       labels.clear();
@@ -84,6 +95,8 @@ function mount(root, app) {
       panels.lists = { items: panels.lists.items, blocks: panels.lists.blocks };
       await act('set', { water: !!view.sources, walk: !!view.walk });       // its answer brings the panels too
       bar();
+      mini.show(view.flat && view.minimap);
+      mini.stale(true);
       app.goOn();
       canvas.focus({ preventScroll: true });
       if (info.problem) ui.toast(info.problem, 'error');
@@ -100,6 +113,7 @@ function mount(root, app) {
     if (m.changes) {
       map.change(m.changes, got);
       if (map.cut < TOP) app.send({ t: 'lid', scene, y: map.cut });
+      mini.stale();
     }
     for (const k of ['ghosts', 'marks']) if (got[k]) map.setBoxes(k, got[k]);
     if (m.panel) {
@@ -134,17 +148,28 @@ function mount(root, app) {
     else if (m.t === 'data') {
       const whole = pieces.add(m);
       if (whole && m.name.startsWith('lid ')) map?.setLid(...m.name.split(' ').slice(1).map(Number), whole);
+      else if (whole && m.name.startsWith('beside ')) { const [, tag, name] = m.name.split(' '); if (asides[tag]) asides[tag][name] = whole; }
       else if (whole) data[m.name] = whole;
     }
   }
 
+  function flat(on) {
+    view.flat = on;
+    map.setFlat(on);
+    mini.show(on && view.minimap);
+    app.send({ t: 'view', view });
+    bar();
+    if (!panel.hidden) options();
+  }
+
   function apply() {
-    for (const k of ['shadows', 'water', 'turning']) map.show[k] = view[k];
+    for (const k of ['shadows', 'water', 'turning', 'grid', 'contours', 'arrows']) map.show[k] = view[k];
     for (const k of ['home', 'habitat']) labels.show[k] = view[k];
   }
 
   function inside(y) {
     map.setCut(y);
+    mini.stale();
     if (y < TOP) app.send({ t: 'lid', scene, y });
   }
 
@@ -185,9 +210,9 @@ function mount(root, app) {
 
   function options() {
     morph(panel, `<div class="pe-row"><label for="pe-hour">${esc(T('Time of day'))}</label>${ui.slider('pe-hour', 24, 76, map.hour * 4, { label: T('Time of day') })}</div>
-      ${SWITCHES.map(([k, s]) => `<div class="pe-row"><label for="pe-${k}">${esc(T(s))}</label>${ui.toggleSwitch(`pe-${k}`, !!view[k], { label: T(s), attrs: { 'data-act': 'show', 'data-view': k, 'data-any-click': true } })}</div>`).join('')}
+      ${(view.flat ? [...SWITCHES, ...FLAT] : SWITCHES).map(([k, s]) => `<div class="pe-row"><label for="pe-${k}">${esc(T(s))}</label>${ui.toggleSwitch(`pe-${k}`, !!view[k], { label: T(s), attrs: { 'data-act': 'show', 'data-view': k, 'data-any-click': true } })}</div>`).join('')}
       ${view.walk ? `<p class="pe-legend">${[['#46e178', 'Walk'], ['#3282ff', 'Swim'], ['#ff3c3c', 'Blocked']].map(([c, n]) => `<i class="pe-dot" style="background:${c}"></i> ${esc(T(n))}`).join('  ')}</p>` : ''}
-      <ul class="pe-help">${HELP.map((s) => `<li>${esc(T(s))}</li>`).join('')}</ul>`);
+      <ul class="pe-help" data-key="help">${HELP.map((s) => `<li>${esc(T(s))}</li>`).join('')}</ul>`);
     says('#pe-hour', hourText);
   }
 
@@ -260,8 +285,15 @@ function mount(root, app) {
       const folder = await app.pickFolder(T('Choose folder…'));
       if (!folder) return;
       if (pick === 'save') act('layout_save', { folder });
-      else act('picture', { folder, data: map.picture().split(',')[1] });
+      else act('picture', { folder, data: await base64(await picture()) });
     }
+  }
+
+  /** The whole map from above, with its names; in 3D what is on the screen. */
+  function picture() {
+    const [camera, w, h] = map.camera.flat ? map.above(EXPORT) : [map.camera, map.canvas.width, map.canvas.height], out = map.picture(camera, w, h);
+    if (map.camera.flat) labels.paint(out.getContext('2d'), camera.matrix(w / h), camera, map.cut, w, h, 70);
+    return new Promise((done) => out.toBlob(done, 'image/png'));
   }
   const base64 = (f) => new Promise((done) => { const r = new FileReader(); r.onload = () => done(r.result.split(',')[1]); r.readAsDataURL(f); });
 
@@ -283,7 +315,7 @@ function mount(root, app) {
   clicks(root, {
     tool: (b) => act('tool', { tool: b.dataset.tool }),
     fit: () => map.fit(),
-    flat(b) { view.flat = b.dataset.flat === 'true'; map.setFlat(view.flat); app.send({ t: 'view', view }); bar(); },
+    flat: (b) => flat(b.dataset.flat === 'true'),
     view(b) {
       panel.hidden = !panel.hidden;
       b.setAttribute('aria-expanded', String(!panel.hidden));
@@ -302,6 +334,7 @@ function mount(root, app) {
       app.send({ t: 'view', view });
       if (k === 'models') open(shown.area, shown.zone, true);
       else if (k === 'sources' || k === 'walk') act('set', { [k === 'walk' ? k : 'water']: view[k] });
+      else if (k === 'minimap') mini.show(view.minimap);
       else { apply(); map.lightChanged(); }
     },
   });
@@ -335,7 +368,7 @@ function mount(root, app) {
     else if (tool) act('tool', { tool: tool[0] });
     else if (k === 'r') act('turn', { back: e.shiftKey });
     else if (k === 'l') act('view', { mode: now.view.mode === 'layer' ? 'all' : 'layer' });
-    else if (k === '3') { view.flat = !view.flat; map.setFlat(view.flat); bar(); }
+    else if (k === '3') flat(!view.flat);
     else if (k === '[' || k === ']') { const by = k === ']' ? 1 : -1; if (now.thing?.size) act('set', { [now.tool === 'height' ? 'height_brush' : 'brush']: now.thing.size + by }); }
     else if (e.key === 'PageUp' || e.key === 'PageDown') { const by = e.key === 'PageUp' ? 1 : -1; act(now.tool === 'stamp' || picked ? 'lift' : 'step', { by }); }
     else if (picked && (e.key === 'Delete' || e.key === 'Backspace')) act('selection', { do: 'delete' });
@@ -359,6 +392,6 @@ function mount(root, app) {
     },
     /** Another page is shown. */
     hide() { map?.keys.clear(); },
-    dispose() { gone = true; clearTimeout(typing); pointer.dispose(); map?.dispose(); labels?.clear(); },
+    dispose() { gone = true; clearTimeout(typing); pointer.dispose(); panels.dispose(); mini.dispose(); map?.dispose(); labels?.clear(); },
   };
 }
