@@ -3,10 +3,14 @@
 Bump this before building a release; the GitHub release tag should be v<VERSION>.
 Rewrite WHATS_NEW for each release: it is shown once, the first time that version is opened.
 WHATS_NEW_PAGE is the page its button opens (None for no button)."""
-VERSION = (1, 16, 0)
+VERSION = (1, 17, 0)
 VERSION_STR = '.'.join(map(str, VERSION))
 
 WHATS_NEW = [
+    ('1.17.0: Habitats that count', 'Habitats you make or paste on the Island Map now count in the game too: walk up to them once · '
+                                    'fires burn, lamps are on and meals are on the table'),
+    ('1.17.0: Recompia launcher', 'The editor inside the Recompia launcher has its own pages now, with a smooth 3D map'),
+    ('1.17.0: Changes list', 'The list before saving names residents who moved'),
     ('1.16.0: Co-op worlds', 'Open lists your co-op worlds · pick a player at the top to edit their name, bag and coins · '
                                     'stop the co-op server first'),
     ('1.15.0: More languages', 'The editor in 11 languages, most with the game\'s own names · '
