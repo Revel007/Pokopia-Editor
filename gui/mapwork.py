@@ -538,47 +538,71 @@ class MapWork:
         return [p['note'] for p in r['parts'] if p['kind'] == 'note']
 
     def recipe_layout(self, r):
-        """Pieces of a recipe packed into a tight block: ([(variation, dx, dz, dir, on_table)], liquids [(dx, dz, block)],
-        width, depth). Plated food goes on top of a table when there is one."""
-        items = []
-        table_var = None
+        """Pieces of a recipe packed into a tight block: ([(variation, dx, dz, dir, on top)], liquids [(dx, dz, block)],
+        width, depth). What the game wants on top of another piece (a meal on the table) goes there."""
+        ground, tops = [], []
         for p in r['parts']:
-            if p['kind'] != 'item':
-                continue
-            for _ in range(p['count']):
-                items.append((p['var'], p['label'].lower()))
-            if 'table' in p['label'].lower() and table_var is None:
-                table_var = p['var']
-        food = [it for it in items if it[1] == 'plated food'] if table_var else []
-        ground = [it for it in items if it not in food] if food else items
-        sizes = [(var, pi.part_size(var)[1], pi.part_size(var)[3], lab) for var, lab in ground]
+            if p['kind'] == 'item':
+                (tops if p.get('top_of') else ground).extend([(p['var'], p.get('top_of'))] * p['count'])
+        joined = r.get('joined', ())            # these in their own arrangement, the rest behind them
+        for var, *_ in joined:
+            ground.remove((var, None))
+        sizes = [(var, pi.part_size(var)[1], pi.part_size(var)[3]) for var, _ in ground]
         sizes.sort(key=lambda t: -(t[1] * t[2]))
-        area = sum(w * d for _, w, d, _ in sizes)
-        row_w = max(max((w for _, w, _, _ in sizes), default=1), int(math.ceil(math.sqrt(area))))
-        out, x, z, rowd = [], 0, 0, 0
-        for var, w, d, lab in sizes:
-            if x and x + w > row_w:
-                x, z, rowd = 0, z + rowd, 0
-            # direction 0: anchor at the box's south-west cell (box spans x..x+w-1, z-d+1..z)
-            out.append((var, x, z + d - 1, 0, False))
-            x += w
-            rowd = max(rowd, d)
+        start = [(*j[:4], bool(j[4])) for j in joined]
+        area = sum(w * d for _, w, d in sizes)
+        row_w = max(max((w for _, w, _ in sizes), default=1), int(math.ceil(math.sqrt(area))))
+        while True:         # as square as it gets with every piece touching another: the game follows them from one to the next
+            out, x, z, rowd = list(start), 0, max((j[2] + 1 for j in joined), default=0), 0
+            for var, w, d in sizes:
+                if x and x + w > row_w:
+                    x, z, rowd = 0, z + rowd, 0
+                # direction 0: anchor at the box's south-west cell (box spans x..x+w-1, z-d+1..z)
+                out.append((var, x, z + d - 1, 0, False))
+                x += w
+                rowd = max(rowd, d)
+            if row_w >= sum(w for _, w, _ in sizes) or self.touching(out):
+                break
+            row_w += 1
         width = max((dx + pi.part_size(v)[1] for v, dx, _, _, _ in out), default=1)
         depth = z + rowd
-        if food:
-            t = next(o for o in out if o[0] == table_var)
-            for var, _ in food:
-                out.append((var, t[1], t[2], 0, True))
+        free = [(v, {(i, j) for i in range(dx, dx + pi.part_size(v)[1]) for j in range(dz - pi.part_size(v)[3] + 1, dz + 1)})
+                for v, dx, dz, _, _ in out]
+        for var, below in tops:
+            _, w, _, d = pi.part_size(var)
+            for v, cells in free:
+                spot = v == below and next(((i, j) for i, j in sorted(cells) if all(
+                    (i + a, j - b) in cells for a in range(w) for b in range(d))), None)
+                if spot:
+                    cells -= {(spot[0] + a, spot[1] - b) for a in range(w) for b in range(d)}
+                    out.append((var, *spot, 0, True))
+                    break
         liquids = []
         k = 0
         for p in r['parts']:
             if p['kind'] == 'liquid':
                 for _ in range(p['count']):
-                    liquids.append((k % max(1, width), depth + k // max(1, width), p['block']))
+                    pool = r.get('pool', ())
+                    liquids.append((*(pool[k] if k < len(pool) else (k % max(1, width), depth + k // max(1, width))), p['block']))
                     k += 1
-        if liquids:
+        if liquids and not r.get('pool'):
             depth += (k - 1) // max(1, width) + 1
         return out, liquids, width, depth
+
+    @staticmethod
+    def touching(pieces):
+        """True if the pieces of a layout form one group, side against side."""
+        left = []
+        for v, dx, dz, d, _ in pieces:
+            x0, z0, x1, z1 = pi.box_of(dx, dz, d, pi.part_size(v)[1], pi.part_size(v)[3])
+            left.append({(x, z) for x in range(x0, x1 + 1) for z in range(z0, z1 + 1)})
+        todo = [left.pop()] if left else []
+        while todo:
+            around = {(x + a, z + b) for x, z in todo.pop() for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))}
+            near = [c for c in left if c & around]
+            left = [c for c in left if not c & around]
+            todo += near
+        return not left
 
     def stamp_parts(self, ax, az):
         """Pieces of the chosen recipe with the block's corner at (ax, az): (ok, [(var, x, y, z, dir)])."""
@@ -606,9 +630,9 @@ class MapWork:
             x, z = ax + round(cx - (nx0 + nx1) / 2), az + round(cz - (nz0 + nz1) / 2)
             if on_table:
                 y = tops.get((x, z))
-                if y is None:
-                    ok = False
-                    y = 0
+                if y is None:           # a wing of a fossil, a block up in the air
+                    y = isl.ground_y(var, x, z, nd)
+                    ok, y = ok and y is not None, (y or 0) + 1
             else:
                 y = isl.ground_y(var, x, z, nd)
                 if y is None:
@@ -641,13 +665,13 @@ class MapWork:
             return
         if not ok:
             return self.app.toast('Not enough free, dry ground here for this habitat.', 'err')
-        isl = self.isl()
+        isl, on = self.isl(), {p['var'] for p in self.recipe['parts'] if p.get('on')}       # a campfire has to burn
         try:
             for x, z, bid in self.stamp_liquids:
                 isl.set_liquid([(x, z)], bid)
             isl.refresh()
             for var, x, y, z, d in sorted(parts, key=lambda t: t[2]):
-                isl.add_object(var, x, y, z, d)
+                isl.add_object(var, x, y, z, d, on=var in on)
         except pi.EditError as ex:
             return self.fail(ex)
         self.commit(f'Built a habitat: {self.recipe["name"]}')

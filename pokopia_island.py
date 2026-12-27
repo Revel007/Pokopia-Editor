@@ -301,6 +301,15 @@ def solid(var):
     return bool(info and len(info) > 6 and info[6])
 
 
+ON = 0x80                                # object flag: lit, running
+
+
+def loose(kind):
+    """An object's kind (or its whole state word) as one that is in no habitat yet. The game only builds habitats from such
+    pieces (2.0.1 main+0x9AA160): bits 2-3 are 1 for a loose object and 2 for a piece of a habitat it has registered."""
+    return kind & ~12 | 4
+
+
 def box_of(x, z, d, w, dp):
     """World footprint (x0, z0, x1, z1), inclusive, of a w x dp object anchored at (x, z) facing d."""
     if d == 0:
@@ -914,6 +923,7 @@ class Island:
         if not self._op:
             return False
         self._fix_solid()
+        self._fix_loose()
         self.repair()
         self._undo.append((label, self._op))
         self._op = []
@@ -1689,17 +1699,32 @@ class Island:
         if fixed:
             self._read_objects()
 
+    def _fix_loose(self):
+        """Versions up to 1.16.0 left copies, placed and moved objects marked as pieces of the habitat they were taken from, so the
+        game never built a habitat with them. Real pieces are always inside a habitat's box."""
+        if self._objs_dirty:
+            self._read_objects()
+        boxes = [(h.min, h.max) for h in self.habitats]
+        fixed = False
+        for o in self.objects:
+            if o.kind & 12 == 8 and not any(a[0] <= o.x < b[0] and a[1] <= o.y < b[1] and a[2] <= o.z < b[2] for a, b in boxes):
+                link, loc, st, ex = self._rec(o.index)
+                self._set_rec(o.index, (link, loc, loose(st), ex))
+                fixed = True
+        if fixed:
+            self._read_objects()
+
     def _lost(self):
         """Handles the game loads that point at a chunk the island does not have."""
         pts = struct.unpack_from(f'<{max(0, self.count())}I', self.d, self.L.points)
         return [h for h in range(1, len(pts)) if self.cmap[pts[h] & 0xFFF] == 0xFFFF]
 
-    def add_object(self, var, x, y, z, d, like=None, exact=False, state=None, tpl=None, paint=None):
+    def add_object(self, var, x, y, z, d, like=None, exact=False, state=None, tpl=None, paint=None, on=False):
         """Place a new object at the end of the pool. Kind and extra state come from `state` (kind, flags, extra),
         else from `like` (an existing object of the same kind, found automatically if not given); its flags too when
         `exact` (duplicates). `tpl` gives the object's own cells {(u, v, t): cell} (copies from another island).
-        `paint` (part 1, 2, 3; 0 = the item's own colour) replaces the paint that state would bring.
-        Returns the handle."""
+        `paint` (part 1, 2, 3; 0 = the item's own colour) replaces the paint that state would bring. `on`: lit, running
+        or with a meal on it, which some pieces of a habitat have to be. Returns the handle."""
         if var <= 0 or var >= 4096:
             raise EditError('Unknown object.')
         why = self.blocked(var, x, y, z, d)
@@ -1714,9 +1739,11 @@ class Island:
             if like is None:
                 like = next((o for o in self.objects if o.var == var), None)
             kind, flags, extra = (like.kind, like.flags if exact else like.flags & 0x0F, like.extra) if like else (4, 0, 0)
-        kind = kind & ~2 | (2 if solid(var) else 0)
+        kind = loose(kind & ~2 | (2 if solid(var) else 0))
         if paint is not None:
             extra = extra & ~PAINT_MASK & 0xFFFFFFFF | pack_paint(*paint)
+        if on:
+            flags |= ON
         if tpl is not None:
             self._learn_template(var, tpl)
         mark = len(self._op)
@@ -1726,6 +1753,8 @@ class Island:
         self._read_objects()
         try:
             self.records.add(self.by_handle[h])
+            if on:
+                self.records.serve(self.by_handle[h])
         except EditError:
             self._take_back(mark)
             raise
@@ -1798,7 +1827,7 @@ class Island:
             link, loc, st, ex = self._rec(o.index)
             ch = (z >> 5) * 64 + (x >> 5)
             loc = (loc & 0x1FFF) | (x & 31) << 13 | y << 18 | (z & 31) << 25 | d << 30
-            self._set_rec(o.index, (link, loc, st, ex))
+            self._set_rec(o.index, (link, loc, loose(st), ex))
             self._set_point(o.handle, (o.index << 12) | ch)
             chunks.update((o.chunk, ch))
             self._write_cells(o.var, x, y, z, d, tpl)

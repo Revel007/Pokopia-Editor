@@ -427,6 +427,52 @@ class MapTests(unittest.TestCase):
         self.assertEqual({a for a in acts if not hasattr(tools.Tools, 'act_' + a)}, set())
         self.assertEqual({g for g in gets if not hasattr(tools.Tools, 'get_' + g)}, set())
 
+    def recipe(self, name):
+        return next(r for r in self.ask('map', get='recipes')['recipes'] if r['name'] == name)['id']
+
+    def test_a_new_habitat_is_one_the_game_finds(self):
+        # its fire burns, its plate is not empty, and nothing is marked as a piece of a habitat already
+        for name, at in (('Campsite', 10), ('Tantalizing dining set', 20)):
+            self.act('tool', tool='habitat')
+            self.act('set', recipe=self.recipe(name))
+            self.click(at, at)
+        by = {ps.item_name(o.item): o for o in self.isl.objects}
+        self.assertTrue(by['campfire'].flags & pi.ON)
+        self.assertFalse(by['straw stool'].flags & pi.ON)
+        self.assertEqual({o.kind & 12 for o in self.isl.objects}, {4})
+        self.assertEqual(self.isl.records.held(by['party platter']), 1)
+        meal, table = by['party platter'], by['straw table']
+        self.assertEqual((meal.x, meal.y, meal.z), (table.x, table.y + 1, table.z))
+
+    def test_every_habitat_has_all_its_pieces(self):
+        self.ask('map', get='recipes')
+        t = self.s.tools
+        for r in t.recipes.values():
+            out, _, w, d = t.recipe_layout(r)
+            self.assertEqual(len(out), sum(p['count'] for p in r['parts'] if p['kind'] == 'item'), r['name'])
+            for layer in (False, True):
+                cells = [(x, z) for v, dx, dz, face, top in out if top is layer
+                         for b in [pi.box_of(dx, dz, face, pi.part_size(v)[1], pi.part_size(v)[3])]
+                         for x in range(b[0], b[2] + 1) for z in range(b[1], b[3] + 1)]
+                self.assertEqual(len(cells), len(set(cells)), r['name'])
+                self.assertTrue(all(0 <= x < w and 0 <= z < d for x, z in cells), r['name'])
+
+    def test_a_piece_of_a_habitat_is_loose_when_it_is_copied_or_moved(self):
+        isl = self.isl
+        a = isl.add_object(80, 1010, TOP + 1, 1010, 0)
+        o = isl.by_handle[a]
+        link, loc, st, ex = isl._rec(o.index)
+        isl._set_rec(o.index, (link, loc, st & ~12 | 8, ex))
+        isl._read_objects()
+        b, = isl.duplicate_objects([a], 3, 0)
+        self.assertEqual((isl.by_handle[a].kind & 12, isl.by_handle[b].kind & 12), (8, 4))
+        isl.move_objects([(a, 1010, TOP + 1, 1014, 0)])
+        self.assertEqual(isl.by_handle[a].kind & 12, 4)
+        link, loc, st, ex = isl._rec(isl.by_handle[a].index)
+        isl._set_rec(isl.by_handle[a].index, (link, loc, st & ~12 | 8, ex))      # as older versions left it
+        isl.commit('test')
+        self.assertEqual(isl.by_handle[a].kind & 12, 4)
+
 
 if __name__ == '__main__':
     unittest.main()

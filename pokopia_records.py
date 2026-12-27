@@ -100,6 +100,7 @@ _OWN = {0x02: 'station', 0x13: 'station', 0x15: 'vending', 0x1B: 'screen', 0x23:
 _LATER = {0x1E, 0x20, 0x3C, 0x4E, 0x67, 0x78}    # chairs, beds...: the game registers them when you come near
 TREES, ALL_TREES = 226, 266              # the last 40 tree records belong to the Dream Island
 BOXES = 256                              # storage boxes an island takes without the extra ones from the story
+PLATES, MEAL = (11, 12), 22                # storage kinds of plates and offering dishes; a simple salad
 LANDMARKS = (2, 3, 4)                    # building kinds: Pokemon Center, its kit, the area's landmarks
 HOUSE_KINDS = (1, 9)
 MACHINES = 8                             # windmill, furnace...: a building kind without a row of its own
@@ -525,6 +526,15 @@ class Records:
     def _held(self, at):
         s = self._slots(at)
         return sum(1 for k in range(s[1]) if self.isl.d[s[0] + 5 * k + 4]) if s else 0
+
+    def serve(self, o):
+        """Put a meal on an empty plate: a habitat with plated food needs one with something on it."""
+        if kind_of(o.var)[2] not in PLATES or 'storage' not in needs(o.var):
+            return
+        for at, q in self.rows('storage'):
+            s = self._slots(at) if q == (o.x, o.y, o.z) else None
+            if s and not self._held(at):
+                self.isl._put(s[0], struct.pack('<IB', MEAL, 1))
 
     def held(self, o):
         """How many stacks a placed box holds."""
