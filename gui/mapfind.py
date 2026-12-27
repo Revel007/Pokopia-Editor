@@ -10,83 +10,16 @@ from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QFrame, QGraphicsItem, QHBoxLayout, QListWidget, QListWidgetItem, QVBoxLayout
 
-import pokopia_extras as px
 import pokopia_island as pi
-import pokopia_save as ps
 from gui import i18n, theme as T
+from gui import mapwork as mw
 from gui import widgets as W
+from gui.mapwork import Match, patches, search  # noqa: F401
 
 VEIL, VEIL_BURIED = 208, 120        # how dark the map gets around matches, and over matches under the surface
-MAX_PATCHED = 120000                # columns up to which matches are grouped into patches (to jump between them)
 MAX_MARKS3D = 20000                 # boxes shown in 3D (nearest to the camera first)
 RING_ZOOM = 5.0                     # rings point matches out below this zoom
 WATER = QColor(0, 235, 255)
-
-
-def patches(cols):
-    """Groups of touching columns (diagonals too): [(x0, z0, x1, z1, y)], y the height at one of them."""
-    todo, out = dict(cols), []
-    while todo:
-        (x, z), y = todo.popitem()
-        stack, x0, x1, z0, z1 = [(x, z)], x, x, z, z
-        while stack:
-            x, z = stack.pop()
-            x0, x1, z0, z1 = min(x0, x), max(x1, x), min(z0, z), max(z1, z)
-            for nx in (x - 1, x, x + 1):
-                for nz in (z - 1, z, z + 1):
-                    if todo.pop((nx, nz), None) is not None:
-                        stack.append((nx, nz))
-        out.append((x0, z0, x1, z1, y))
-    return out
-
-
-class Match:
-    """One name the search found: placed objects ('item'), blocks or liquids ('block'), a habitat or a resident."""
-    __slots__ = ('kind', 'name', 'n', 'item', 'handles', 'bids', 'spots')
-
-    def __init__(self, kind, name, item=0):
-        self.kind, self.name, self.item = kind, name, item
-        self.n, self.handles, self.bids, self.spots = 0, [], [], []     # spots: [(x, z, y)] of habitats and homes
-
-
-def search(page, text):
-    """[Match] for a name or part of one, on the island shown (in 3D: the area shown)."""
-    isl, q = page.isl(), text.strip().casefold()
-    if not isl or not i18n.long_enough(q):
-        return []
-    chunks = page.shown_chunks()
-    here = (lambda x, z: True) if chunks is None else (lambda x, z: (x >> 5, z >> 5) in chunks)
-    found = {}
-    names = {}
-    for o in isl.objects:
-        name = names.get(o.item)
-        if name is None:
-            name = names[o.item] = ps.item_name(o.item) if o.item else ''
-        if name and q in i18n.hay(name) and here(o.x, o.z):
-            m = found.setdefault(('item', name), Match('item', name, o.item))
-            m.n += 1
-            m.handles.append(o.handle)
-    for bid, n in isl.block_counts(chunks).items():
-        if pi.block_kind(bid) == pi.K_NONE or isl.cls_table[bid] not in (pi.C_SOLID, pi.C_LIQUID):
-            continue
-        name = pi.block_name(bid)
-        if q in i18n.hay(name):
-            m = found.setdefault(('block', name), Match('block', name, pi.block_item(bid)))
-            m.n += n
-            m.bids.append(bid)
-    for h in isl.habitats:
-        if q in i18n.hay(h.name) and here(h.min[0], h.min[2]):
-            m = found.setdefault(('habitat', h.name), Match('habitat', h.name))
-            m.n += 1
-            m.spots.append(((h.min[0] + h.max[0]) // 2, (h.min[2] + h.max[2]) // 2, h.min[1]))
-    if page.c:
-        for i, name, x, y, z in px.homes_on(page.c, page.area):
-            if q in i18n.hay(name) and here(x, z):
-                m = found.setdefault(('resident', name), Match('resident', name, i))
-                m.n += 1
-                m.spots.append((x, z, y))
-    order = {'resident': 0, 'item': 1, 'block': 2, 'habitat': 3}
-    return sorted(found.values(), key=lambda m: (not any(n.startswith(q) for n in i18n.hay(m.name).split('\n')), order[m.kind], i18n.sort_key(m.name)))
 
 
 class FindPanel(QFrame):
@@ -303,30 +236,11 @@ class MarksItem(QGraphicsItem):
         self.veil, self.rings = None, []
         boxes = []                      # 3D: (x, y, z, w, h, d, rgb)
         if find.active():
-            cols, objs, spots = {}, [], []
-            bids = [b for m in find.chosen() for b in m.bids]
-            layer = page.view_y if page.view_mode == 'layer' else None
-            if bids:
-                y0 = layer if layer is not None else 0
-                for ci, mask in isl.find_blocks(bids, y0, layer, chunks).items():
-                    cols.update(isl.mask_columns(ci, mask, y0))
-            for m in find.chosen():
-                for h in m.handles:
-                    o = isl.by_handle.get(h)
-                    if o and o.y <= isl.cut and (layer is None or o.covers_y(layer)):
-                        objs.append(o)
-                spots += m.spots
-            self._veil(isl, cols, objs, set(bids), spots)
-            marks = dict(cols) if len(cols) <= MAX_PATCHED else {}
-            for o in objs:
-                x0, z0, x1, z1 = o.box
-                marks.update(((x, z), o.y) for x in range(x0, x1 + 1) for z in range(z0, z1 + 1))
-            stops = patches(marks) + [(x, z, x, z, y) for x, z, y in spots]
+            cols, objs, spots, bids, stops = mw.found(page, find.chosen(), chunks)
+            self._veil(isl, cols, objs, bids, spots)
             self.rings = stops if len(stops) <= 3000 else []
             find.set_stops(list(stops))
-            rgb = QColor(T.P['gold']).getRgb()[:3]
-            boxes += [(x, y, z, 1, 1, 1, rgb) for (x, z), y in cols.items()]
-            boxes += [(o.box[0], o.y, o.box[1], o.box[2] - o.box[0] + 1, o.h, o.box[3] - o.box[1] + 1, rgb) for o in objs]
+            boxes += mw.found_boxes(cols, objs, QColor(T.P['gold']).getRgb()[:3])
         self.water, self.water_rings = {}, []
         if page.opts['water']:
             for ci, mask in isl.water_sources(chunks).items():

@@ -98,25 +98,18 @@ class TranslationTests(unittest.TestCase):
 
     def test_map_hints(self):
         """Every hint the Island Map can put together, in every tool, brush and view."""
-        os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
-        try:
-            from gui.pages import map as m
-        except ImportError:
-            self.skipTest('PySide6 is not installed')
         from itertools import product
-        from types import SimpleNamespace
+        from gui import mapwork as m
         hints = set()
-        page = SimpleNamespace(hint=SimpleNamespace(setText=hints.add, adjustSize=lambda: None), view_y=9, flatten_y=9,
-                               place_floating=lambda: None)
+        page = m.MapWork()
+        page.view_y = page.flatten_y = 9
         page.shape = lambda: page.sh
-        for name in ('carry_hint', 'height_line', 'update_hint', 'update_hint3d'):
-            setattr(page, name, getattr(m.MapPage, name).__get__(page))
         for (page.tool, page.mode3d, page.repaint, page.view_mode, page.sh, page.op3d, page.dye_only, page.height_mode,
              page.paste_bp, carry) in product([t[0] for t in m.TOOLS], (0, 1), (0, 1), ('all', 'layer'),
                                               ('square', 'box', 'fill'), ('put', 'erase', 'paint'), (0, 1),
                                               ('raise', 'lower', 'flatten'), (0, 1), (None, 'copy', 'move')):
             page.drag = {'carry': carry} if carry else None
-            page.update_hint()
+            hints.add(page.hint_text())
         self.assertGreater(len(hints), 80)
         for code in CODES:
             i18n.set_language(code)
