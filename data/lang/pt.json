@@ -2130,6 +2130,10 @@
   "Start this world once in Recompia, then edit names, bags and coins here": "Inicie este mundo uma vez no Recompia e depois edite nomes, bolsas e moedas aqui",
   "This player has no bag that can be edited": "Este jogador não tem uma bolsa que possa ser editada",
   "1.16.0: Co-op worlds": "1.16.0: Mundos co-op",
-  "Open lists your co-op worlds · pick a player at the top to edit their name, bag and coins · stop the co-op server first": "Abrir mostra seus mundos co-op · escolha um jogador no topo para editar nome, bolsa e moedas · pare antes o servidor co-op"
+  "Open lists your co-op worlds · pick a player at the top to edit their name, bag and coins · stop the co-op server first": "Abrir mostra seus mundos co-op · escolha um jogador no topo para editar nome, bolsa e moedas · pare antes o servidor co-op",
+  "Nothing has been changed.": "Nada foi alterado.",
+  "No differences in the fields this editor understands.": "Nenhuma diferença nos dados que este editor entende.",
+  "Saved and verified.": "Salvo e verificado.",
+  "Changed here from {0}: save to keep it, or Undo.": "Mudado aqui a partir de {0}: salve para manter, ou Desfazer."
  }
 }

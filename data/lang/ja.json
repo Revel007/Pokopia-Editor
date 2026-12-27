@@ -2108,6 +2108,10 @@
   "Start this world once in Recompia, then edit names, bags and coins here": "Recompia でこのワールドを一度開始してから、ここで名前・バッグ・コインを編集してください",
   "This player has no bag that can be edited": "このプレイヤーには編集できるバッグがありません",
   "1.16.0: Co-op worlds": "1.16.0: 協力プレイのワールド",
-  "Open lists your co-op worlds · pick a player at the top to edit their name, bag and coins · stop the co-op server first": "「開く」に協力プレイのワールドを表示 · 上でプレイヤーを選ぶと名前・バッグ・コインを編集できます · 先に協力サーバーを停止してください"
+  "Open lists your co-op worlds · pick a player at the top to edit their name, bag and coins · stop the co-op server first": "「開く」に協力プレイのワールドを表示 · 上でプレイヤーを選ぶと名前・バッグ・コインを編集できます · 先に協力サーバーを停止してください",
+  "Nothing has been changed.": "変更はありません。",
+  "No differences in the fields this editor understands.": "このエディターが読める項目に違いはありません。",
+  "Saved and verified.": "保存と確認が完了しました。",
+  "Changed here from {0}: save to keep it, or Undo.": "ここで {0} から変更: 残すには保存、または「元に戻す」。"
  }
 }

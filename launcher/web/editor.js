@@ -1,298 +1,181 @@
 // Pokopia Editor's page in the Recompia launcher. The launcher loads this file from the editor's own package, so page and
 // backend (launcher/backend) are always of one version, and gives it `host`:
-//   ui       the launcher's controls (select, slider, toggleSwitch, button, iconButton, progress, toast)
-//   t(text)  its translations, for words the editor's own files do not have
-//   send(m)  a message to the backend
+//   ui             the launcher's controls (src/ui/index.js)
+//   t(text)        its translations, for words the editor's own files do not have
+//   language       the language it shows, as a tag such as "pt-BR"
+//   send(m)        a message to the backend
+//   pickFolder()   asks for a folder; null when closed
 // mount(root, host) returns { receive(buffer), focus(), dispose() }; receive takes every message of the backend.
-import { Labels } from './labels.js';
-import { Map3D } from './map3d.js';
+import { page as advanced } from './advanced.js';
+import { page as collection } from './collection.js';
+import { changes, clicks, dialog, esc, morph } from './kit.js';
+import { page as map } from './map.js';
+import { readMessage } from './messages.js';
+import { page as moves } from './moves.js';
+import { page as overview } from './overview.js';
+import { page as photos } from './photos.js';
+import { page as quests } from './quests.js';
+import { page as residents } from './residents.js';
+import { page as wardrobe } from './wardrobe.js';
 
-/** Every text of the page. The backend answers with them in the player's language (data/lang). */
-export const TEXTS = ['Island Map', 'Island', 'Area', 'Look inside', 'All heights', 'View', 'Whole area', 'Time of day', 'Game models', 'Sun shadows',
-  'Moving water', 'Turn slowly', 'Resident homes', 'Habitats', 'Building the 3D view…', 'This save has no island files.',
-  'Middle drag: turn the camera (any tool)', 'Right drag: move  ·  Wheel: zoom', 'Double-click: look at a spot',
-  'W A S D, Q E: fly  ·  Shift: faster', 'Home: whole area', 'This computer could not start 3D graphics.'];
-const VIEW = { models: true, shadows: true, water: true, turning: false, home: true, habitat: true };
-const SWITCHES = [['models', 'Game models'], ['home', 'Resident homes'], ['habitat', 'Habitats'], ['shadows', 'Sun shadows'], ['water', 'Moving water'],
-  ['turning', 'Turn slowly']];
-const HELP = ['Middle drag: turn the camera (any tool)', 'Right drag: move  ·  Wheel: zoom', 'Double-click: look at a spot',
-  'W A S D, Q E: fly  ·  Shift: faster', 'Home: whole area'];
-const KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ShiftLeft', 'ShiftRight']);
-const TOP = 127;
-
-/** A message of the backend: its JSON object, or { t: 'data', scene, name, at, size, bytes }. Null: neither. */
-export function readMessage(buffer) {
-  const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
-  const json = (b) => JSON.parse(new TextDecoder().decode(b));
-  try {
-    if (bytes[0] === 74) return json(bytes.subarray(1));        // J
-    if (bytes[0] !== 66) return null;                           // B
-    const n = new DataView(bytes.buffer, bytes.byteOffset + 1, 4).getUint32(0, true);
-    return { ...json(bytes.subarray(5, 5 + n)), t: 'data', bytes: bytes.subarray(5 + n) };
-  } catch {
-    return null;
-  }
-}
-
-/** Puts the pieces of the scene's data together. add() returns the whole when its last piece came, else null. */
-export class Pieces {
-  parts = new Map();
-
-  add({ name, at, size, bytes }) {
-    if (at === 0 && bytes.length === size) return bytes;
-    let p = this.parts.get(name);
-    if (!p) this.parts.set(name, p = { whole: new Uint8Array(size), got: 0 });
-    p.whole.set(bytes, at);
-    p.got += bytes.length;
-    if (p.got < size) return null;
-    this.parts.delete(name);
-    return p.whole;
-  }
-}
+const PAGES = [overview, map, residents, quests, collection, wardrobe, moves, photos, advanced];
+/** Every text of the pages. The backend answers with them in the player's language (data/lang). */
+export const TEXTS = [...new Set(['Undo', 'Redo', 'Save', 'Changes to be written', 'Back up and overwrite', 'Nothing has been changed.',
+  'A full backup of the save folder is made before writing.', 'Reload from disk', 'Filter by name', ...PAGES.flatMap((p) => [p.name, ...p.texts])])];
 
 export function mount(root, host) {
-  const { ui } = host;
-  let texts = {}, areas = [], scene = 0, wanted = null, shown = null, data = {}, pieces = new Pieces();
-  let view = { ...VIEW }, map = null, labels = null, gone = false, loading = false;
-  const T = (s) => texts[s] ?? s;
-  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const { ui, t } = host;
+  let texts = {}, state = { edited: false, edits: 0 }, gone = false, now = null, asked = 0;
+  const waiting = new Map();     // answers that are not here yet: id -> [done, failed]
+  const made = new Map();        // pages opened so far: id -> { el, page }
   root.classList.add('pe');
-  root.innerHTML = `<div class="pe-work" inert><div class="pe-bar"></div>
-    <div class="pe-map"><canvas class="pe-3d" tabindex="0" data-pad-pointer></canvas><canvas class="pe-names"></canvas><div class="pe-panel" hidden></div></div></div>
-    <div class="pe-cover" role="status"></div>`;
+  root.innerHTML = `<div class="pe-work" inert><nav class="pe-side"></nav><div class="pe-main"></div></div><div class="pe-cover" role="status"></div>`;
   const $ = (s) => root.querySelector(s);
-  const work = $('.pe-work'), cover = $('.pe-cover'), canvas = $('.pe-3d'), panel = $('.pe-panel');
+  const work = $('.pe-work'), cover = $('.pe-cover');
+  const T = (s) => texts[s] ?? s;
 
   // ---------------------------------------------------------------- the cover: nothing can be used before all of it is there
   function pause(text, part = null) {
-    loading = work.inert = true;
+    work.inert = true;
     cover.hidden = false;
     const pct = part == null ? null : Math.round(part * 100);
-    cover.innerHTML = `<div class="pe-load"><p>${esc(text)}</p>${ui.progress(pct, { label: text })}</div>`;
-    map?.keys.clear();
+    morph(cover, `<div class="pe-load"><p>${esc(text)}</p>${ui.progress(pct, { label: text })}</div>`);
   }
 
-  function carryOn() {
-    loading = work.inert = false;
+  function goOn() {
+    work.inert = false;
     cover.hidden = true;
-    cover.innerHTML = '';
   }
 
   /** Instead of the editor: why it cannot go on, with a button when it can be tried again. */
-  function stopWith(text, again = null) {
+  function stop(text, again = null) {
     pause(text);
-    cover.innerHTML = `<div class="pe-load"><p>${esc(text)}</p>${again ? ui.button(host.t('Try again'), { variant: 'primary', attrs: { 'data-again': true } }) : ''}</div>`;
+    cover.innerHTML = `<div class="pe-load"><p>${esc(text)}</p><div class="acts">${again ? ui.button(t('Try again'), { variant: 'primary', attrs: { 'data-again': true } }) : ''}
+      ${ui.button(t('Close'), { attrs: { 'data-close': true } })}</div></div>`;
     cover.querySelector('[data-again]')?.addEventListener('click', again);
+    cover.querySelector('[data-close]')?.addEventListener('click', () => { goOn(); show('overview'); });
   }
 
-  // ---------------------------------------------------------------- loading an area
-  /** Asks for an area; everything waits until it is drawn. */
-  function open(area, zone = 0, keepCamera = false) {
-    wanted = { area, zone, keepCamera };
-    data = {};
-    pieces = new Pieces();
-    scene++;
-    pause(T('Building the 3D view…'));
-    host.send({ t: 'open', scene, area, zone, models: view.models });
+  // ---------------------------------------------------------------- questions to the backend
+  function ask(what, args = {}) {
+    return new Promise((done, failed) => { waiting.set(++asked, [done, failed]); host.send({ t: 'ask', id: asked, what, args }); });
   }
 
-  async function draw(info) {
-    const mine = scene;
+  /** Something that changes the save. Says what was done, or why it was not; every page then shows the new state. */
+  async function change(what, args) {
     try {
-      if (!map) {
-        map = new Map3D(canvas);
-        labels = new Labels($('.pe-names'));
-        map.onDraw = (viewProj) => labels.draw(viewProj, map.camera, map.cut);
-        map.onLost = () => { if (shown) open(shown.area, shown.zone, true); };
-      }
-      labels.clear();
-      await labels.set(info.labels, data.portraits);
-      if (gone || mine !== scene) return;
-      const cut = wanted.keepCamera ? map.cut : TOP;
-      apply();
-      map.cut = cut;
-      map.setScene(info, data, wanted.keepCamera);
-      if (cut < TOP) host.send({ t: 'lid', scene, y: cut });
-      shown = { area: info.area, zone: info.zone, zones: info.zones };
-      data = {};
-      bar();
-      carryOn();
-      canvas.focus({ preventScroll: true });
-      if (info.problem) ui.toast(info.problem, 'error');
+      const r = await ask(what, args);
+      state = r;
+      if (r.said) ui.toast(r.said, 'ok');
+      for (const { page } of made.values()) page.changed?.();
+      side();
+      await made.get(now)?.page.refresh();
+      return true;
     } catch (e) {
-      console.error('save editor 3D', e);
-      stopWith(`${T('This computer could not start 3D graphics.')} ${e.message}`, () => open(info.area, info.zone));
+      ui.toast(e.message, 'error');
+      await made.get(now)?.page.refresh();      // the control goes back to what the save says
+      return false;
     }
   }
 
-  function apply() {
-    for (const k of ['shadows', 'water', 'turning']) map.show[k] = view[k];
-    for (const k of ['home', 'habitat']) labels.show[k] = view[k];
+  const app = {
+    ui, t, T, ask, pause, goOn, stop, unlocked: false, send: host.send, pickFolder: host.pickFolder,
+    start: {},
+    edit: (name, args = {}) => change('edit', { do: name, args }),
+    undo: () => state.undo && change('undo'),
+    redo: () => state.redo && change('redo'),
+    save, open: show,
+    state: () => state,
+    picture: (path, cls = '') => (path ? `<img class="pe-pic ${cls}" src="${esc(new URL(path, import.meta.url).href)}" alt="" loading="lazy" decoding="async">` : `<i class="pe-pic none ${cls}"></i>`),
+    date: (iso, time = false) => (iso ? new Date(iso).toLocaleDateString(host.language, { day: 'numeric', month: 'short', year: 'numeric', ...(time ? { hour: '2-digit', minute: '2-digit' } : {}) }) : ''),
+    sort: (list, by = (x) => x.name) => { const c = new Intl.Collator(host.language); return [...list].sort((a, b) => c.compare(by(a), by(b))); },
+    number: (n) => n.toLocaleString(host.language),
+    /** A button of the editor: `act` names what it does (clicks in kit.js). Every edit can be undone, so no click has to be slowed down. */
+    button: (label, act, o = {}) => ui.button(label, { ...o, attrs: { 'data-act': act, 'data-any-click': true, ...o.attrs } }),
+    toggle: (id, on, label, act, attrs = {}, more = {}) => ui.toggleSwitch(id, on, { label, ...more, attrs: { 'data-act': act, 'data-any-click': true, ...attrs } }),
+  };
+
+  // ---------------------------------------------------------------- saving
+  async function save() {
+    if (!state.edited) return;
+    const { lines } = await ask('review');
+    const yes = await dialog({
+      title: T('Changes to be written'), wide: true,
+      body: `<p>${esc(T('A full backup of the save folder is made before writing.'))}</p>${changes(lines, T('Nothing has been changed.'))}`,
+      answers: [['', t('Cancel'), 'quiet'], ['ok', T('Back up and overwrite'), 'primary']],
+      ready: (d) => d.querySelector('[data-answer="ok"]').focus(),
+    });
+    if (!yes) return;
+    pause(T('Save'));
+    await change('save');
+    goOn();
   }
 
+  // ---------------------------------------------------------------- pages
+  function side() {
+    const entry = (p) => `<button type="button" data-act="page" data-any-click data-key="${p.id}" data-page="${p.id}" title="${esc(T(p.name))}" ${p.id === now ? 'aria-current="page"' : ''}>
+      ${ui.icon(p.icon)}<span>${esc(T(p.name))}</span></button>`;
+    const history = (what, name, key) => ui.iconButton('rotate-ccw', state[what] ? `${T(name)}: ${state[what]} (${key})` : T(name), { disabled: !state[what], attrs: { 'data-act': what, 'data-any-click': true, 'data-key': what } });
+    morph($('.pe-side'), `<div class="pe-nav">${PAGES.map(entry).join('')}</div><div class="pe-history">${history('undo', 'Undo', 'Ctrl+Z')}${history('redo', 'Redo', 'Ctrl+Y')}</div>
+      ${app.button(T('Save'), 'save', { variant: 'primary', icon: 'save', disabled: !state.edited, attrs: { title: `${T('Save')} (Ctrl+S)`, 'data-key': 'save' } })}`);
+  }
+
+  async function show(id) {
+    if (gone) return;
+    if (now !== id) made.get(now)?.page.hide?.();
+    now = id;
+    side();
+    for (const [k, { el }] of made) el.hidden = k !== id;
+    if (!made.has(id)) {
+      const el = document.createElement('section');
+      el.className = `pe-page pe-at-${id}`;
+      $('.pe-main').append(el);
+      made.set(id, { el, page: PAGES.find((p) => p.id === id).mount(el, app) });
+    }
+    try { await made.get(id).page.refresh(); } catch (e) { console.error('save editor page', id, e); ui.toast(e.message, 'error'); }
+  }
+
+  clicks($('.pe-side'), { page: (b) => show(b.dataset.page), undo: () => app.undo(), redo: () => app.redo(), save });
+
+  function keys(e) {
+    if (gone || work.inert || !(e.ctrlKey || e.metaKey) || e.altKey || document.querySelector('dialog[open]')) return;
+    const typing = e.target.matches?.('input:not([type="range"]), textarea'), k = e.key.toLowerCase();
+    if (k === 's') save();
+    else if (k === 'z' && !typing) (e.shiftKey ? app.redo : app.undo)();
+    else if (k === 'y' && !typing) app.redo();
+    else if (k === 'f' && root.querySelector('.pe-page:not([hidden]) .search input')) root.querySelector('.pe-page:not([hidden]) .search input').focus();
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+  document.addEventListener('keydown', keys, true);
+
+  // ---------------------------------------------------------------- the backend
   function receive(buffer) {
     const m = readMessage(buffer);
     if (!m || gone) return;
     if (m.t === 'start') {
-      ({ texts, areas } = m);
-      view = { ...VIEW, ...m.view };
-      canvas.setAttribute('aria-label', T('Island Map'));
-      if (m.area == null) stopWith(T('This save has no island files.'));
-      else open(m.area);
-    } else if (m.scene !== scene) {
-      // of an area that is not wanted any more
-    } else if (m.t === 'loading') pause(m.text, m.part);
-    else if (m.t === 'scene_failed') stopWith(m.text, () => open(wanted.area, wanted.zone));
-    else if (m.t === 'scene') draw(m);
-    else if (m.t === 'data') {
-      const whole = pieces.add(m);
-      if (whole && m.name.startsWith('lid ')) map?.setLid(...m.name.split(' ').slice(1).map(Number), whole);
-      else if (whole) data[m.name] = whole;
-    }
+      texts = m.texts;
+      app.start = m;
+      ask('state').then((s) => { state = s; goOn(); return show('overview'); });
+    } else if (m.t === 'answer') {
+      const [done, failed] = waiting.get(m.id) ?? [];
+      waiting.delete(m.id);
+      if (m.error != null) failed?.(new Error(m.error));
+      else done?.(m.data);
+    } else made.get('map')?.page.receive(m);
   }
 
-  // ---------------------------------------------------------------- controls
-  const hourText = (v) => `${String(Math.floor(v / 4)).padStart(2, '0')}:${String((v % 4) * 15).padStart(2, '0')}`;
-  const cutText = (y) => (y >= TOP ? T('All heights') : `Y ${y}`);
-
-  function bar() {
-    const zones = shown.zones.map((z, i) => [i, z.name]);
-    $('.pe-bar').innerHTML = `${ui.select('pe-area', areas.map((a) => [a.id, a.name]), shown.area, { label: T('Island') })}
-      ${zones.length > 1 ? ui.select('pe-zone', zones, shown.zone, { label: T('Area') }) : ''}
-      <span class="pe-gap"></span>
-      <label class="pe-named" for="pe-cut">${esc(T('Look inside'))}</label>${ui.slider('pe-cut', 1, TOP, map.cut, { label: T('Look inside') })}
-      ${ui.iconButton('house', T('Whole area'), { id: 'pe-fit' })}
-      ${ui.button(T('View'), { icon: 'sliders-horizontal', id: 'pe-view', attrs: { 'aria-expanded': String(!panel.hidden) } })}`;
-    says('#pe-cut', cutText);
-  }
-
-  function options() {
-    panel.innerHTML = `<div class="pe-row"><label for="pe-hour">${esc(T('Time of day'))}</label>${ui.slider('pe-hour', 24, 76, map.hour * 4, { label: T('Time of day') })}</div>
-      ${SWITCHES.map(([k, s]) => `<div class="pe-row"><label for="pe-${k}">${esc(T(s))}</label>${ui.toggleSwitch(`pe-${k}`, view[k], { label: T(s), attrs: { 'data-view': k } })}</div>`).join('')}
-      <ul class="pe-help">${HELP.map((s) => `<li>${esc(T(s))}</li>`).join('')}</ul>`;
-    says('#pe-hour', hourText);
-  }
-
-  /** The number beside a slider, in words. The launcher writes the plain number there first. */
-  function says(id, words) {
-    const input = $(id), out = input?.parentElement.querySelector('output');
-    if (out) out.textContent = words(+input.value);
-  }
-
-  function changed(e) {
-    if (e.target.id === 'pe-area') open(+e.target.value);
-    else if (e.target.id === 'pe-zone') open(shown.area, +e.target.value);
-  }
-
-  function slid(e) {
-    const v = +e.target.value;
-    if (e.target.id === 'pe-cut') {
-      map.setCut(v);
-      if (v < TOP) host.send({ t: 'lid', scene, y: v });
-      queueMicrotask(() => says('#pe-cut', cutText));
-    } else if (e.target.id === 'pe-hour') {
-      map.setHour(v / 4);
-      queueMicrotask(() => says('#pe-hour', hourText));
-    }
-  }
-
-  function clicked(e) {
-    const b = e.target.closest('button');
-    if (!b || loading) return;
-    if (b.id === 'pe-fit') map.fit();
-    else if (b.id === 'pe-view') {
-      panel.hidden = !panel.hidden;
-      b.setAttribute('aria-expanded', String(!panel.hidden));
-      if (!panel.hidden) options();
-    } else if (b.dataset.view) {
-      const k = b.dataset.view;
-      view[k] = !view[k];
-      b.setAttribute('aria-checked', String(view[k]));
-      host.send({ t: 'view', view });
-      if (k === 'models') open(shown.area, shown.zone, true);
-      else { apply(); map.lightChanged(); }
-    }
-  }
-
-  // ---------------------------------------------------------------- the camera
-  const down = new Map();      // pointers that are down: id -> [x, y]
-  let clickAt = null;          // where the button went down, until the pointer moves away
-  const place = (e) => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
-  const spread = () => { const [a, b] = [...down.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
-  const mouse = {
-    pointerdown(e) {
-      e.preventDefault();
-      canvas.focus({ preventScroll: true });
-      canvas.setPointerCapture(e.pointerId);
-      down.set(e.pointerId, [e.clientX, e.clientY]);
-      clickAt = [e.clientX, e.clientY];
-    },
-    pointermove(e) {
-      const at = down.get(e.pointerId);
-      if (!at || !map) return;
-      const wide = down.size === 2 ? spread() : 0;
-      down.set(e.pointerId, [e.clientX, e.clientY]);
-      const dx = e.clientX - at[0], dy = e.clientY - at[1];
-      if (!dx && !dy) return;
-      map.camera.speed = 14;
-      const both = (e.buttons & 3) === 3;
-      if (down.size === 2) {
-        map.camera.pan(dx / 2, dy / 2);
-        map.camera.zoom(Math.log(Math.max(1, wide) / Math.max(1, spread())) / Math.log(0.82));
-      } else if (!both && (e.buttons & 2 || e.shiftKey)) map.camera.pan(dx, dy);
-      else map.camera.turn(dx, dy);
-      map.draw();
-    },
-    pointerup(e) { down.delete(e.pointerId); },
-    pointercancel(e) { down.delete(e.pointerId); },
-    contextmenu(e) { e.preventDefault(); },
-    dblclick(e) {
-      const p = map?.pointAt(...place(e));
-      if (!p || Math.hypot(e.clientX - clickAt[0], e.clientY - clickAt[1]) > 6) return;
-      map.camera.set({ target: p, dist: Math.min(map.camera.aim().dist, 70) });
-      map.draw();
-    },
-    wheel(e) {
-      e.preventDefault();
-      if (!map || !e.deltaY) return;
-      const steps = (-e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 600 : 1)) / 100;
-      map.camera.speed = 14;
-      map.camera.zoom(steps, steps > 0 ? map.pointAt(...place(e)) : null);
-      map.draw();
-    },
-    keydown(e) {
-      if (!map || e.ctrlKey || e.altKey || e.metaKey) return;
-      if (e.code === 'Home') map.fit();
-      else if (KEYS.has(e.code)) { map.keys.add(e.code); map.draw(); }
-      else return;
-      e.preventDefault();
-      e.stopPropagation();
-    },
-    keyup(e) { if (map?.keys.delete(e.code)) e.stopPropagation(); },
-    blur() { map?.keys.clear(); },
-    // the launcher's controller support: left stick moves, right stick turns, A nearer, X further away
-    'pad-pointer': ({ detail: { x, y, scrollX, scrollY, ms, down: pressed } }) => {
-      if (!map) return;
-      if (x || y) map.camera.pan(-x * ms * 0.6, -y * ms * 0.6);
-      if (scrollX || scrollY) map.camera.turn(-scrollX * ms * 0.35, scrollY * ms * 0.35);
-      for (const b of pressed) map.camera.zoom(b === 0 ? 2 : -2);
-      map.draw();
-    },
-  };
-  for (const [n, f] of Object.entries(mouse)) canvas.addEventListener(n, f, n === 'wheel' ? { passive: false } : undefined);
-  root.addEventListener('change', changed);
-  root.addEventListener('input', slid);
-  root.addEventListener('click', clicked);
-
-  pause(host.t('Starting the save editor'));
+  pause(t('Starting the save editor'));
   host.send({ t: 'hello', texts: TEXTS });
   return {
     receive,
-    focus: () => canvas.focus({ preventScroll: true }),
+    focus: () => root.querySelector('.pe-side [aria-current]')?.focus({ preventScroll: true }),
     dispose() {
       gone = true;
-      map?.dispose();
-      labels?.clear();
+      document.removeEventListener('keydown', keys, true);
+      document.querySelectorAll('dialog.pe-dlg').forEach((d) => d.close(''));
+      for (const { page } of made.values()) page.dispose?.();
       root.classList.remove('pe');
       root.innerHTML = '';
     },

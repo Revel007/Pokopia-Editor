@@ -30,8 +30,15 @@
   color: var(--dim);
 }
 
+@container (min-width: 860px) {
+  .pe-bar {
+    flex-wrap: nowrap;
+  }
+}
+
 .pe-bar .select {
   flex: 0 1 210px;
+  min-width: 100px;
 }
 
 .pe-bar .slider input[type="range"] {
@@ -134,4 +141,667 @@
 /* the launcher marks its picture of older editors; here the control itself is marked */
 .pad-nav .ed-stage.pe:focus-within {
   box-shadow: none;
+}
+
+/* ---- the frame: pages on the left, undo and saving below them ---- */
+.pe {
+  container-type: inline-size;
+}
+
+.pe-work {
+  flex-direction: row;
+  gap: 16px;
+  min-width: 0;
+}
+
+.pe-side {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 178px;
+  flex: none;
+}
+
+.pe-nav {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.pe-nav button {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 10px;
+  min-height: var(--target-min);
+  padding: 6px 12px;
+  border-radius: var(--r-ctl, 0);
+  color: var(--dim);
+  font-weight: 600;
+}
+
+.pe-nav button:hover {
+  background: var(--hover-subtle);
+}
+
+.pe-nav button[aria-current] {
+  background: var(--soft);
+  color: var(--ink);
+}
+
+.pe-side span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pe-history {
+  display: flex;
+  gap: 6px;
+  padding: 8px 0 6px;
+}
+
+.pe-history .ib {
+  flex: 1;
+}
+
+.pe-history [data-act="redo"] svg {
+  transform: scaleX(-1);
+}
+
+.pe-main {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.pe-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  overflow-y: auto;
+}
+
+.pe-mappage {
+  gap: 10px;
+  overflow: hidden;
+}
+
+.pe-map {
+  border-radius: var(--r-ctl, 0);
+}
+
+@container (max-width: 1100px) {
+  .pe-side {
+    width: 46px;
+  }
+
+  .pe-nav button {
+    justify-content: center;
+    min-height: 36px;
+    padding: 6px;
+  }
+
+  .pe-side span {
+    display: none;
+  }
+
+  .pe-history {
+    flex-direction: column;
+  }
+
+  .pe-history .ib {
+    flex: none;
+    width: 100%;
+  }
+
+  .pe-side .btn.primary {
+    min-height: 38px;
+    padding: 6px;
+  }
+}
+
+/* ---- parts of the pages ---- */
+.pe .pe-page {
+  padding: 0;
+}
+
+.pe .pe-card {
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl, 0);
+  background: var(--hover-subtle);
+}
+
+.pe-page > .pe-card {
+  flex: none;
+}
+
+.pe :is(h2, h3, h4) {
+  font-weight: 700;
+}
+
+.pe h2 {
+  font-size: var(--text-title);
+}
+
+.pe h3 {
+  font-size: var(--text-section);
+}
+
+.pe :is(p, small, .pe-facts dt) {
+  color: var(--dim);
+  font-size: var(--text-detail);
+  font-weight: 400;
+}
+
+.pe-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.pe-card-head > :is(h3, h4) {
+  flex: 1;
+}
+
+.pe-warn,
+.pe p.pe-warn {
+  color: var(--warn);
+}
+
+.pe-pic {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  object-fit: contain;
+}
+
+.pe-pic.small {
+  width: 28px;
+  height: 28px;
+}
+
+.pe-pic.round {
+  border-radius: 50%;
+  background: var(--soft);
+}
+
+.pe-pic.big {
+  width: 72px;
+  height: 72px;
+}
+
+.pe-stack {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+
+.pe-stack > .pe-card + .pe-card {
+  margin-top: 6px;
+}
+
+.pe-card > .pe-stack {
+  margin-top: 12px;
+}
+
+.pe-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  align-items: start;
+}
+
+.pe-two.wide-left {
+  grid-template-columns: 1fr 320px;
+}
+
+/* the part that is there, as a thin line */
+.pe-part {
+  display: block;
+  height: 4px;
+  margin-top: 6px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--acc) var(--part), var(--line) var(--part));
+}
+
+.pe-hero {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.pe-hero > div {
+  flex: 1;
+}
+
+.pe-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.pe-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl, 0);
+  background: var(--hover-subtle);
+}
+
+button.pe-stat:hover {
+  background: var(--hover);
+}
+
+.pe-stat > span {
+  color: var(--dim);
+}
+
+.pe-stat > b {
+  font-size: 24px;
+}
+
+.pe-stat > small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pe-history-list {
+  max-height: 190px;
+  margin-top: 8px;
+  overflow-y: auto;
+  list-style: decimal inside;
+}
+
+.pe-history-list li {
+  padding: 5px 0;
+  border-top: 1px solid var(--line);
+}
+
+/* a list with something beside it: both use the height there is */
+.pe-split {
+  display: grid;
+  grid-template-columns: 230px 1fr;
+  gap: 14px;
+  flex: 1 0 auto;
+  height: 100%;
+  min-height: 340px;
+}
+
+.pe-split.right {
+  grid-template-columns: 1fr 320px;
+}
+
+.pe-split > * {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.pe-browse {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.pe-at-advanced > .pe-browse {
+  height: 440px;
+}
+
+.pe-list-head,
+.pe-find {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pe-list-head h3 {
+  flex: 1;
+}
+
+.pe-find .search {
+  flex: 1 1 200px;
+}
+
+.pe-find .select {
+  flex: 0 1 180px;
+}
+
+.pe-seg {
+  align-self: flex-start;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.pe .pe-seg button[aria-pressed="true"] small {
+  color: inherit;
+}
+
+.pe .pe-film {
+  padding: 0;
+}
+
+.pe-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.pe-list h4 {
+  padding: 12px 8px 4px;
+  color: var(--dim);
+  font-size: var(--text-detail);
+}
+
+.pe-list-foot {
+  justify-content: flex-end;
+  margin: 0;
+}
+
+.pe-count {
+  margin-inline-end: auto;
+  color: var(--dim);
+}
+
+.pe-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 5px 10px;
+  border-radius: var(--r-ctl, 0);
+  content-visibility: auto;
+  contain-intrinsic-height: auto 40px;
+}
+
+.pe-line > span {
+  flex: 1;
+  font-weight: 600;
+}
+
+.pe-line.tall > span small,
+.pe-line.person > span small {
+  display: block;
+}
+
+.pe-line > b {
+  width: 74px;
+}
+
+.pe :is(.pe-line, .pe-tile, .pe-row) em {
+  color: var(--dim);
+  font-size: var(--text-detail);
+  font-style: normal;
+  font-weight: 400;
+}
+
+.pe-line[data-state="0"] {
+  color: var(--dim);
+}
+
+.pe-line[data-state="2"] > em {
+  color: var(--ok);
+}
+
+.pe-line[data-state="1"] > em {
+  color: var(--warn);
+}
+
+.pe-line:hover,
+.pe-kinds > button:not(.btn):hover {
+  background: var(--hover-subtle);
+}
+
+.pe-line[aria-pressed="true"],
+.pe-kinds > button[aria-pressed="true"] {
+  background: var(--soft);
+  box-shadow: inset 3px 0 0 var(--acc);
+}
+
+.pe .pe-kinds {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px;
+}
+
+.pe-kinds > button:not(.btn) {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  padding: 7px 10px;
+  border-radius: var(--r-ctl, 0);
+  font-weight: 600;
+}
+
+.pe-kinds .pe-part {
+  grid-column: 1 / -1;
+}
+
+.pe-kinds > .btn {
+  margin-top: auto;
+}
+
+.pe-chip[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.pe-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.pe-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl, 0);
+  color: var(--dim);
+  font-size: var(--text-detail);
+  text-align: center;
+}
+
+.pe-tile span {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.pe-tile:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.pe-tile[aria-pressed="true"] {
+  border-color: var(--acc);
+  background: var(--soft);
+  color: var(--ink);
+}
+
+.pe-tile[aria-pressed="false"] .pe-pic {
+  opacity: 0.45;
+}
+
+.pe-pick .pe-tile .pe-pic {
+  opacity: 1;
+}
+
+.pe-tile:disabled {
+  border-color: var(--line);
+  opacity: 0.75;
+}
+
+.pe-moves,
+.pe-switches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 4px 18px;
+  margin-top: 10px;
+}
+
+.pe-moves .pe-line[aria-pressed="false"] {
+  opacity: 0.6;
+}
+
+.pe-row label {
+  flex: 1;
+  font-weight: 600;
+}
+
+.pe-row label small {
+  display: block;
+}
+
+.pe-list .pe-row label small {
+  display: inline-block;
+  min-width: 26px;
+}
+
+.pe-slot {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--soft);
+}
+
+.pe-slot:hover {
+  background: var(--hover);
+}
+
+.pe-wheel {
+  position: relative;
+  width: 260px;
+  height: 260px;
+  margin: 12px auto 0;
+}
+
+.pe-wheel .pe-slot {
+  position: absolute;
+  top: calc(50% - 28px);
+  left: calc(50% - 28px);
+  transform: rotate(calc(var(--n) * 45deg)) translateY(-100px) rotate(calc(var(--n) * -45deg));
+}
+
+.pe-slots {
+  display: grid;
+  grid-template-columns: repeat(4, 56px);
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.pe-who {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.pe-detail .slider {
+  width: 100%;
+}
+
+.pe-detail .slider input[type="range"] {
+  flex: 1;
+}
+
+.pe-detail h4 {
+  margin-top: 12px;
+}
+
+.pe-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 14px;
+  margin-top: 14px;
+}
+
+.pe-facts dd {
+  margin: 0;
+}
+
+.pe-number {
+  width: 110px;
+}
+
+.pe-help.plain {
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+}
+
+.pe-empty {
+  margin: auto;
+}
+
+.pe-film {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pe-film button {
+  flex: none;
+  border: 3px solid transparent;
+}
+
+.pe-film button[aria-pressed="true"] {
+  border-color: var(--acc);
+}
+
+.pe-film img {
+  width: 100%;
+}
+
+.pe-viewer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pe-photo {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+
+/* ---- dialogs ---- */
+.pe-dlg .dlg-body {
+  max-height: 62vh;
+  overflow-y: auto;
+}
+
+.pe-changes li {
+  padding: 5px 0;
+  border-top: 1px solid var(--line);
+}
+
+.pe-changes span {
+  color: var(--dim);
+}
+
+.pe-changes strong {
+  color: var(--acc-on-card);
 }

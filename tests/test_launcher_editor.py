@@ -5,6 +5,7 @@
 import io
 import json
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -58,11 +59,11 @@ class WireTests(unittest.TestCase):
 
 
 class TextTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('node'), 'needs Node.js')
     def test_every_text_of_the_page_has_a_translation(self):
-        with open(os.path.join(WEB, 'editor.js'), encoding='utf-8') as f:
-            body = f.read().split('export const TEXTS = [')[1].split('];')[0]
-        import re
-        texts = re.findall(r"'((?:[^'\\]|\\.)*)'", body)
+        r = subprocess.run(['node', '--input-type=module', '-e', "import { TEXTS } from './editor.js'; console.log(JSON.stringify(TEXTS))"],
+                           cwd=WEB, capture_output=True, text=True, encoding='utf-8')
+        texts = json.loads(r.stdout)
         self.assertGreater(len(texts), 15)
         for code, _ in i18n.available()[1:]:
             i18n.set_language(code, qt=False)

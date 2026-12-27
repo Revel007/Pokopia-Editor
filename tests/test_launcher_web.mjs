@@ -38,7 +38,7 @@ test('the shadow picture holds the whole area at every hour', () => {
 });
 
 test('messages and pieces', async () => {
-  const { readMessage, Pieces } = await import('../launcher/web/editor.js');
+  const { readMessage, Pieces } = await import('../launcher/web/messages.js');
   const enc = new TextEncoder();
   assert.deepEqual(readMessage(enc.encode('J{"t":"ready"}').buffer), { t: 'ready' });
   assert.equal(readMessage(enc.encode('Fxx')), null);
@@ -49,4 +49,15 @@ test('messages and pieces', async () => {
   const p = new Pieces();
   assert.equal(p.add(m), null);
   assert.deepEqual([...p.add({ ...m, at: 0, bytes: new Uint8Array([5, 6]) })], [5, 6, 7, 8]);
+});
+
+test('selecting in a list: alone, with Ctrl, with Shift', async () => {
+  const { matches, selection } = await import('../launcher/web/kit.js');
+  const ids = [5, 6, 7, 8], pick = (old, id, last, keys = {}) => [...selection(new Set(old), ids, id, last, keys)];
+  assert.deepEqual(pick([5, 6], 7, 6), [7]);
+  assert.deepEqual(pick([5], 7, 5, { ctrlKey: true }), [5, 7]);
+  assert.deepEqual(pick([5, 7], 7, 5, { ctrlKey: true }), [5]);
+  assert.deepEqual(pick([8], 5, 7, { shiftKey: true }), [5, 6, 7]);
+  assert.deepEqual(pick([8], 6, 5, { shiftKey: true, ctrlKey: true }), [8, 5, 6]);
+  assert.ok(matches('oak log\neichenstamm', 'EICHEN') && !matches('oak log', 'oak leaf'));
 });

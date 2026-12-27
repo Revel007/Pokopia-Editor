@@ -2130,6 +2130,10 @@
   "Start this world once in Recompia, then edit names, bags and coins here": "Запустите этот мир один раз в Recompia, затем меняйте здесь имена, сумки и монеты",
   "This player has no bag that can be edited": "У этого игрока нет сумки, которую можно изменить",
   "1.16.0: Co-op worlds": "1.16.0: Миры кооператива",
-  "Open lists your co-op worlds · pick a player at the top to edit their name, bag and coins · stop the co-op server first": "«Открыть» показывает ваши миры кооператива · выберите игрока вверху, чтобы изменить его имя, сумку и монеты · сначала остановите сервер кооператива"
+  "Open lists your co-op worlds · pick a player at the top to edit their name, bag and coins · stop the co-op server first": "«Открыть» показывает ваши миры кооператива · выберите игрока вверху, чтобы изменить его имя, сумку и монеты · сначала остановите сервер кооператива",
+  "Nothing has been changed.": "Ничего не изменено.",
+  "No differences in the fields this editor understands.": "Нет отличий в данных, которые понимает редактор.",
+  "Saved and verified.": "Сохранено и проверено.",
+  "Changed here from {0}: save to keep it, or Undo.": "Изменено здесь, было {0}: сохраните или отмените."
  }
 }

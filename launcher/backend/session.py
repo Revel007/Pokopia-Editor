@@ -1,9 +1,13 @@
 """The open save and what the page asks of it. Slow work runs in one worker thread; only the newest request counts."""
+import base64
 import json
 import os
+import shutil
 import threading
 import traceback
 
+import pages
+import pokopia_extras as px
 import pokopia_save as ps
 import scene
 from gui import i18n
@@ -11,9 +15,14 @@ from gui import models3d as md
 from gui.i18n import tr
 
 
+BACKUPS = 5          # copies kept of the save as it was before each saving
+THUMB = (240, 135)
+
+
 class Session:
     def __init__(self, wire, save, state, romfs):
-        self.wire, self.romfs = wire, romfs
+        self.wire, self.romfs, self.state = wire, romfs, state
+        self.album = None
         self.save = ps.SaveFolder(save)
         self.files = self.save.stage_files()
         self.prefs_path = os.path.join(state, 'launcher.json')
@@ -60,6 +69,97 @@ class Session:
                           areas=areas, area=last if last in self.files else next(iter(self.files), None),
                           view=self.prefs.get('view') or {})
 
+    def on_ask(self, m):
+        """{id, what, args}: answered with {id, data} or {id, error}. Edits, undo and saving come this way too."""
+        n, what, args = m['id'], m['what'], m.get('args') or {}
+        try:
+            data = getattr(self, 'do_' + what)(args) if hasattr(self, 'do_' + what) else pages.PAGES[what](self.save, args)
+        except (ValueError, ps.FormatError, OSError) as e:
+            return self.wire.message(t='answer', id=n, error=tr(str(e) or type(e).__name__))
+        except Exception as e:      # a mistake of the editor: the page must not wait for ever
+            traceback.print_exc()
+            return self.wire.message(t='answer', id=n, error=f'{type(e).__name__}: {e}')
+        self.wire.message(t='answer', id=n, data=data)
+
+    # ---------------------------------------------------------------- edits, undo, saving
+    def state_now(self, **more):
+        """What the bar at the top shows; tells the launcher too, which asks before it closes an edited save."""
+        s = self.save
+        self.wire.message(t='edited', edited=bool(s.edited))
+        undo, redo = s.next_undo(), s.next_redo()
+        return {'edited': bool(s.edited), 'edits': len(s.history()), 'undo': tr(undo) if undo else None,
+                'redo': tr(redo) if redo else None, **more}
+
+    def do_state(self, a):
+        return self.state_now()
+
+    def do_edit(self, a):
+        label = pages.run(self.save, a['do'], a.get('args') or {})
+        return self.state_now(said=tr(label) if label else None)
+
+    def do_undo(self, a):
+        r = self.save.undo()
+        return self.state_now(said=tr(f'Undone: {r[1]}') if r else None, part=r and r[0])
+
+    def do_redo(self, a):
+        r = self.save.redo()
+        return self.state_now(said=tr(f'Redone: {r[1]}') if r else None, part=r and r[0])
+
+    def do_save(self, a):
+        """Writes the edits into the save, after a copy of it as it was."""
+        if not self.save.edited:
+            raise ValueError('Nothing to save.')
+        root = os.path.join(self.state, 'backups')
+        self.save.write(in_place=True, backup_root=root)
+        for old in sorted(os.listdir(root))[:-BACKUPS]:
+            shutil.rmtree(os.path.join(root, old), ignore_errors=True)
+        self._open_again()
+        return self.state_now(said=tr('Saved and verified.'))
+
+    def do_reload(self, a):
+        """Reads the save from the disk again; unsaved edits are lost (the page asks first)."""
+        self._open_again()
+        return self.state_now()
+
+    def _open_again(self):
+        fresh = ps.SaveFolder(self.save.folder)
+        fresh.islands = {k: i for k, i in self.save.islands.items() if not i.edited and not i.changed_on_disk()}
+        self.save, self.album = fresh, None
+
+    # ---------------------------------------------------------------- photos
+    def _photos(self):
+        if self.album is None:
+            path = self.save.photo_file()
+            self.album = px.PhotoAlbum(path) if path else ()
+        return self.album
+
+    @staticmethod
+    def _jpeg(data):
+        return 'data:image/jpeg;base64,' + base64.b64encode(data).decode('ascii')
+
+    def do_photos(self, a):
+        import io
+        album, out = self._photos(), []
+        for i in range(len(album)):
+            im = album.image(i)
+            im.draft('RGB', (THUMB[0] * 2, THUMB[1] * 2))
+            im = im.convert('RGB')
+            im.thumbnail(THUMB)
+            f = io.BytesIO()
+            im.save(f, 'JPEG', quality=82)
+            out.append(self._jpeg(f.getvalue()))
+        return {'photos': out}
+
+    def do_photo(self, a):
+        return {'photo': self._jpeg(self._photos().photos[a['n']])}
+
+    def do_export_photos(self, a):
+        """{folder, n or None for all}"""
+        files = self._photos().export(a['folder'], None if a.get('n') is None else [a['n']])
+        n = len(files)
+        return {'said': tr(f'{n} photo{"s" if n != 1 else ""} exported to {a['folder']}')}
+
+    # ---------------------------------------------------------------- the island map
     def on_open(self, m):
         """{scene, area, zone, models}: send this area. The page waits until 'scene' or 'scene_failed' comes."""
         with self.wake:

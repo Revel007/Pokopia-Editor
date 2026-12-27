@@ -2106,6 +2106,10 @@
   "Start this world once in Recompia, then edit names, bags and coins here": "請先在 Recompia 中啟動一次這個世界，再在這裡編輯名字、包包和生活幣",
   "This player has no bag that can be edited": "該玩家沒有可編輯的包包",
   "1.16.0: Co-op worlds": "1.16.0：連線世界",
-  "Open lists your co-op worlds · pick a player at the top to edit their name, bag and coins · stop the co-op server first": "「開啟」會列出你的連線世界 · 在頂端選擇玩家即可編輯其名字、包包和生活幣 · 請先停止連線伺服器"
+  "Open lists your co-op worlds · pick a player at the top to edit their name, bag and coins · stop the co-op server first": "「開啟」會列出你的連線世界 · 在頂端選擇玩家即可編輯其名字、包包和生活幣 · 請先停止連線伺服器",
+  "Nothing has been changed.": "沒有任何變更。",
+  "No differences in the fields this editor understands.": "在本編輯器能辨識的欄位中沒有差異。",
+  "Saved and verified.": "已儲存並驗證。",
+  "Changed here from {0}: save to keep it, or Undo.": "在此處從「{0}」變更：儲存以保留，或復原。"
  }
 }
