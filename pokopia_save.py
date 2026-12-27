@@ -1684,10 +1684,22 @@ class SaveFolder:
         return out
 
     def pending_changes(self):
-        lines = self.common.pending_changes() if self.common.edited else []
+        lines = (self.common.pending_changes() if self.common.edited else []) + self._moved_homes()
         for isl in self.edited_islands():
             lines += isl.summary()
         return lines
+
+    def _moved_homes(self):
+        """Who got another habitat. The home record has only its number; its name is on the island."""
+        c, out = self.common, []
+        for i in c.villagers():
+            h = c.L.home + i * HOME_SIZE
+            uid, area = struct.unpack_from('<HB', c.data, h + 1)
+            if (uid, area) == struct.unpack_from('<HB', c.orig_data, h + 1):
+                continue
+            to = next((x.name for x in self.islands[area].habitats if x.uid == uid), None) if area in self.islands else None
+            out.append(f'Moved {name_of(VILLAGER_NAMES, i, "Resident")} into the {to or name_of(AREA_NAMES, area, "habitat")}')
+        return out
 
     def game_backup(self):
         """The game's own previous save (B00), or None."""

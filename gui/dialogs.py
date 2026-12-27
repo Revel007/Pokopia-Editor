@@ -151,8 +151,7 @@ def change_html(lines):
     """Colour the 'old -> new' parts of change lines."""
     out = []
     for ln in lines:
-        if not ln.startswith('Player name: '):      # a name stays as it is, whatever it means
-            ln = i18n.tr(ln)
+        ln = i18n.tr_change(ln)
         head, sep, tail = ln.partition(': ')
         if not sep:
             head, sep, tail = ln.partition('：')

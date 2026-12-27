@@ -11,6 +11,7 @@ import types
 import unittest
 from pathlib import Path
 
+import pokopia_extras as px
 import pokopia_items as ps_items
 import pokopia_save as ps
 from gui import i18n
@@ -132,6 +133,20 @@ class PageTests(unittest.TestCase):
     def test_change_lines(self):
         self.assertEqual(pages.change_lines(['Bag slot 3: empty -> 5', 'Move Surf: learned']),
                          [{'head': 'Bag slot 3', 'old': 'empty', 'new': '5'}, {'text': 'Move Surf: learned'}])
+
+    def test_changes_on_an_island_are_translated(self):
+        i18n.set_language('de', qt=False)
+        head = i18n.tr('Bleak Beach')
+        self.assertEqual(pages.change_lines(['Bleak Beach: Built a habitat: Campsite', 'Player name: Red -> Blue']),
+                         [{'text': f'{head}: {i18n.tr("Built a habitat: Campsite")}'}, {'head': i18n.tr('Player name'), 'old': 'Red', 'new': 'Blue'}])
+
+    def test_the_review_names_moved_residents(self):
+        c = self.save.common
+        i = c.villagers()[0]
+        home = types.SimpleNamespace(uid=138, name='park bench', home=(5, 33, 6))
+        self.save.islands[2] = types.SimpleNamespace(edited=False, habitats=[home])
+        px.set_home(c, i, 2, home.uid, home.home)
+        self.assertIn(f'Moved {ps.name_of(ps.VILLAGER_NAMES, i, "Resident")} into the park bench', self.save.pending_changes())
 
     def test_saving_keeps_a_copy_and_reads_the_save_again(self):
         sent = []

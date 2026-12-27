@@ -84,8 +84,7 @@ def change_lines(lines):
     """[{head, old, new}] or [{text}]: lines such as "Bag slot 3: empty -> Leaf x5", in the player's language."""
     out = []
     for ln in lines:
-        if not ln.startswith('Player name: '):      # a name stays as it is, whatever it means
-            ln = tr(ln)
+        ln = i18n.tr_change(ln)
         head, sep, tail = ln.partition(': ')
         if not sep:
             head, sep, tail = ln.partition('：')

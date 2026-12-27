@@ -191,6 +191,17 @@ def tr(s, context=None):
     return hit
 
 
+def tr_change(line):
+    """A line of the list of changes. What was done on an island comes after the island's name: translated on its own."""
+    import pokopia_save as ps
+    if line.startswith('Player name: '):        # a name stays as it is, whatever it means
+        return line
+    head, sep, rest = line.partition(': ')
+    if sep and head in ps.AREA_NAMES:
+        return tr(f'{head}: 1')[:-1] + tr(rest)
+    return tr(line)
+
+
 def _one(s):
     t = _exact.get(s)
     if t:
