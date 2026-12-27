@@ -93,6 +93,106 @@ export async function choose(app, { title, items, now = null, none = null }) {
   return v == null ? null : +v;
 }
 
+/** A menu at a place of the window. `entries`: [value, label, { off, icon }] or null for a line between; resolves to the value or null. */
+export function menu(x, y, entries, label) {
+  return new Promise((done) => {
+    const d = document.createElement('dialog');
+    d.className = 'pe-menu';
+    d.setAttribute('aria-label', label);
+    d.innerHTML = entries.map((e) => (e ? `<button type="button" data-any-click data-answer="${esc(e[0])}" ${e[2]?.off ? 'disabled' : ''}>${e[2]?.icon ?? ''}<span>${esc(e[1])}</span></button>` : '<hr>')).join('');
+    document.body.append(d);
+    d.addEventListener('close', () => { const v = d.returnValue; d.remove(); done(v || null); });
+    d.addEventListener('click', (e) => { const a = e.target.closest('[data-answer]'); if (a) d.close(a.dataset.answer); else if (e.target === d) d.close(''); });
+    d.addEventListener('contextmenu', (e) => { e.preventDefault(); if (e.target === d) d.close(''); });
+    d.addEventListener('keydown', (e) => {
+      const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+      if (!step) return;
+      const all = [...d.querySelectorAll('button:not(:disabled)')];
+      all[(all.indexOf(document.activeElement) + step + all.length) % all.length]?.focus();
+      e.preventDefault();
+    });
+    d.showModal();
+    const r = d.getBoundingClientRect();
+    d.style.left = `${Math.max(8, Math.min(x, innerWidth - r.width - 8))}px`;
+    d.style.top = `${Math.max(8, Math.min(y, innerHeight - r.height - 8))}px`;
+    d.querySelector('button:not(:disabled)')?.focus();
+  });
+}
+
+/** Asks for a line of text; null when closed. */
+export async function askText(app, title, value, ok) {
+  let input;
+  const yes = await dialog({
+    title, answers: [['', app.t('Cancel'), 'quiet'], ['ok', ok, 'primary']],
+    body: app.ui.textField('pe-ask', value, '', { label: title }),
+    ready(d) {
+      input = d.querySelector('#pe-ask');
+      input.select();
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); d.close('ok'); } });
+    },
+  });
+  return yes ? input.value.trim() : null;
+}
+
+/** Dragging with the mouse or a finger inside `el`. (The web's own drag and drop does not reach a page of the launcher on Windows:
+ *  the window takes it for dropped files.)
+ *  start(element, event) gives what is dragged, { html, ... }, or null; over(thing, element, event) the element it may be dropped on, or null;
+ *  drop(thing, target, event) does it. A press without moving stays a click. */
+export function drags(el, { start, over, drop }) {
+  let from = null, thing = null, ghost = null, target = null;
+  const mark = (t) => {
+    if (t === target) return;
+    target?.classList.remove('pe-drop');
+    t?.classList.add('pe-drop');
+    target = t;
+  };
+  function end() {
+    mark(null);
+    ghost?.remove();
+    from = thing = ghost = null;
+    document.removeEventListener('pointermove', move, true);
+    document.removeEventListener('pointerup', up, true);
+    document.removeEventListener('pointercancel', end, true);
+    document.removeEventListener('keydown', esc_, true);
+  }
+  function move(e) {
+    if (e.pointerId !== from.id) return;
+    if (!thing) {
+      if (Math.hypot(e.clientX - from.x, e.clientY - from.y) < 6) return;
+      thing = start(from.el, e);
+      if (!thing) return end();
+      ghost = Object.assign(document.createElement('div'), { className: 'pe-ghost', innerHTML: thing.html });
+      document.body.append(ghost);
+    }
+    e.preventDefault();
+    ghost.style.transform = `translate(${e.clientX - 26}px, ${e.clientY - 26}px)`;
+    const at = document.elementFromPoint(e.clientX, e.clientY);
+    mark(at && el.contains(at) ? over(thing, at, e) : null);
+  }
+  function up(e) {
+    if (e.pointerId !== from.id) return;
+    const [what, where] = [thing, target];
+    end();
+    if (!what) return;
+    // the click that follows belongs to the drag
+    const stop = (c) => { c.stopPropagation(); c.preventDefault(); };
+    window.addEventListener('click', stop, { capture: true, once: true });
+    setTimeout(() => window.removeEventListener('click', stop, true), 0);
+    if (where) drop(what, where, e);
+  }
+  const esc_ = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); end(); } };
+  el.addEventListener('pointerdown', (e) => {
+    const b = e.target.closest('[data-drag]');
+    if (e.button || !b || from) return;
+    from = { id: e.pointerId, x: e.clientX, y: e.clientY, el: b };
+    document.addEventListener('pointermove', move, true);
+    document.addEventListener('pointerup', up, true);
+    document.addEventListener('pointercancel', end, true);
+    document.addEventListener('keydown', esc_, true);
+  });
+  el.addEventListener('dragstart', (e) => e.preventDefault());      // pictures would start the web's own dragging
+}
+
 /** Lines of what changed, as the backend splits them. */
 export const changes = (lines, none) => (lines.length ? `<ul class="pe-changes">${lines.map((l) => (l.text != null ? `<li>${esc(l.text)}</li>`
   : `<li><b>${esc(l.head)}</b> <span>${esc(l.old)}</span> → <strong>${esc(l.new)}</strong></li>`)).join('')}</ul>` : `<p>${esc(none)}</p>`);

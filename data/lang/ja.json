@@ -2112,6 +2112,12 @@
   "Nothing has been changed.": "変更はありません。",
   "No differences in the fields this editor understands.": "このエディターが読める項目に違いはありません。",
   "Saved and verified.": "保存と確認が完了しました。",
-  "Changed here from {0}: save to keep it, or Undo.": "ここで {0} から変更: 残すには保存、または「元に戻す」。"
+  "Changed here from {0}: save to keep it, or Undo.": "ここで {0} から変更: 残すには保存、または「元に戻す」。",
+  "Second bar": "2本目のバー",
+  "All categories": "すべてのカテゴリ",
+  "Load": "読み込む",
+  "No presets yet": "プリセットはまだありません",
+  "Loading replaces the whole bag": "読み込むとバッグ全体が置き換わります",
+  "not a bag preset": "バッグのプリセットではありません"
  }
 }

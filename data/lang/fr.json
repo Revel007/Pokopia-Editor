@@ -2107,6 +2107,12 @@
   "Nothing has been changed.": "Rien n'a été modifié.",
   "No differences in the fields this editor understands.": "Aucune différence dans les données que cet éditeur comprend.",
   "Saved and verified.": "Enregistré et vérifié.",
-  "Changed here from {0}: save to keep it, or Undo.": "Changé ici depuis {0} : enregistrez pour le garder, ou Annuler."
+  "Changed here from {0}: save to keep it, or Undo.": "Changé ici depuis {0} : enregistrez pour le garder, ou Annuler.",
+  "Second bar": "Deuxième barre",
+  "All categories": "Toutes les catégories",
+  "Load": "Charger",
+  "No presets yet": "Aucun sac enregistré",
+  "Loading replaces the whole bag": "Le chargement remplace tout le sac",
+  "not a bag preset": "ce n’est pas un sac enregistré"
  }
 }

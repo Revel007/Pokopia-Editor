@@ -2134,6 +2134,12 @@
   "Nothing has been changed.": "Nada foi alterado.",
   "No differences in the fields this editor understands.": "Nenhuma diferença nos dados que este editor entende.",
   "Saved and verified.": "Salvo e verificado.",
-  "Changed here from {0}: save to keep it, or Undo.": "Mudado aqui a partir de {0}: salve para manter, ou Desfazer."
+  "Changed here from {0}: save to keep it, or Undo.": "Mudado aqui a partir de {0}: salve para manter, ou Desfazer.",
+  "Second bar": "Segunda barra",
+  "All categories": "Todas as categorias",
+  "Load": "Carregar",
+  "No presets yet": "Ainda não há bolsas salvas",
+  "Loading replaces the whole bag": "Carregar substitui a bolsa inteira",
+  "not a bag preset": "não é uma bolsa salva"
  }
 }

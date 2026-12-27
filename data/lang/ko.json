@@ -2104,6 +2104,12 @@
   "Nothing has been changed.": "바뀐 것이 없습니다.",
   "No differences in the fields this editor understands.": "이 편집기가 읽을 수 있는 항목에는 차이가 없습니다.",
   "Saved and verified.": "저장과 확인을 마쳤습니다.",
-  "Changed here from {0}: save to keep it, or Undo.": "여기서 {0}에서 바뀜: 유지하려면 저장, 아니면 실행 취소."
+  "Changed here from {0}: save to keep it, or Undo.": "여기서 {0}에서 바뀜: 유지하려면 저장, 아니면 실행 취소.",
+  "Second bar": "두 번째 바",
+  "All categories": "모든 카테고리",
+  "Load": "불러오기",
+  "No presets yet": "아직 프리셋이 없습니다",
+  "Loading replaces the whole bag": "불러오면 가방 전체가 바뀝니다",
+  "not a bag preset": "가방 프리셋이 아닙니다"
  }
 }

@@ -7,7 +7,9 @@
 //   pickFolder()   asks for a folder; null when closed
 // mount(root, host) returns { receive(buffer), focus(), dispose() }; receive takes every message of the backend.
 import { page as advanced } from './advanced.js';
+import { page as bag } from './bag.js';
 import { page as collection } from './collection.js';
+import { mark } from './icons.js';
 import { changes, clicks, dialog, esc, morph } from './kit.js';
 import { page as map } from './map.js';
 import { readMessage } from './messages.js';
@@ -18,7 +20,7 @@ import { page as quests } from './quests.js';
 import { page as residents } from './residents.js';
 import { page as wardrobe } from './wardrobe.js';
 
-const PAGES = [overview, map, residents, quests, collection, wardrobe, moves, photos, advanced];
+const PAGES = [overview, bag, map, residents, quests, collection, wardrobe, moves, photos, advanced];
 /** Every text of the pages. The backend answers with them in the player's language (data/lang). */
 export const TEXTS = [...new Set(['Undo', 'Redo', 'Save', 'Changes to be written', 'Back up and overwrite', 'Nothing has been changed.',
   'A full backup of the save folder is made before writing.', 'Reload from disk', 'Filter by name', ...PAGES.flatMap((p) => [p.name, ...p.texts])])];
@@ -29,7 +31,7 @@ export function mount(root, host) {
   const waiting = new Map();     // answers that are not here yet: id -> [done, failed]
   const made = new Map();        // pages opened so far: id -> { el, page }
   root.classList.add('pe');
-  root.innerHTML = `<div class="pe-work" inert><nav class="pe-side"></nav><div class="pe-main"></div></div><div class="pe-cover" role="status"></div>`;
+  root.innerHTML = `<div class="pe-work" inert><nav class="pe-side"></nav><div class="pe-main"></div></div><div class="pe-said" role="status" hidden></div><div class="pe-cover" role="status"></div>`;
   const $ = (s) => root.querySelector(s);
   const work = $('.pe-work'), cover = $('.pe-cover');
   const T = (s) => texts[s] ?? s;
@@ -66,7 +68,7 @@ export function mount(root, host) {
     try {
       const r = await ask(what, args);
       state = r;
-      if (r.said) ui.toast(r.said, 'ok');
+      if (r.said) say(r.said);
       for (const { page } of made.values()) page.changed?.();
       side();
       await made.get(now)?.page.refresh();
@@ -78,8 +80,17 @@ export function mount(root, host) {
     }
   }
 
+  /** What was done, for a moment at the bottom. One line that never takes a click, as edits follow each other quickly. */
+  function say(text) {
+    const line = $('.pe-said');
+    line.textContent = text;
+    line.hidden = false;
+    clearTimeout(say.timer);
+    say.timer = setTimeout(() => { line.hidden = true; }, 2600);
+  }
+
   const app = {
-    ui, t, T, ask, pause, goOn, stop, unlocked: false, send: host.send, pickFolder: host.pickFolder,
+    say, ui, t, T, ask, pause, goOn, stop, unlocked: false, send: host.send, pickFolder: host.pickFolder,
     start: {},
     edit: (name, args = {}) => change('edit', { do: name, args }),
     undo: () => state.undo && change('undo'),
@@ -87,6 +98,9 @@ export function mount(root, host) {
     save, open: show,
     state: () => state,
     picture: (path, cls = '') => (path ? `<img class="pe-pic ${cls}" src="${esc(new URL(path, import.meta.url).href)}" alt="" loading="lazy" decoding="async">` : `<i class="pe-pic none ${cls}"></i>`),
+    /** Every item of the game version with its categories, and the paint colours: asked for once. */
+    items: () => (app.itemList ??= ask('items').then((d) => ({ ...d, byId: new Map(d.items.map((i) => [i.id, i])) }))),
+    itemPicture: (i, cls = '') => (i?.picture ? app.picture(i.picture, cls) : `<i class="pe-pic none glyph ${cls}">${esc(i?.glyph ?? '')}</i>`),
     date: (iso, time = false) => (iso ? new Date(iso).toLocaleDateString(host.language, { day: 'numeric', month: 'short', year: 'numeric', ...(time ? { hour: '2-digit', minute: '2-digit' } : {}) }) : ''),
     sort: (list, by = (x) => x.name) => { const c = new Intl.Collator(host.language); return [...list].sort((a, b) => c.compare(by(a), by(b))); },
     number: (n) => n.toLocaleString(host.language),
@@ -114,7 +128,7 @@ export function mount(root, host) {
   // ---------------------------------------------------------------- pages
   function side() {
     const entry = (p) => `<button type="button" data-act="page" data-any-click data-key="${p.id}" data-page="${p.id}" title="${esc(T(p.name))}" ${p.id === now ? 'aria-current="page"' : ''}>
-      ${ui.icon(p.icon)}<span>${esc(T(p.name))}</span></button>`;
+      ${mark(p.icon) || ui.icon(p.icon)}<span>${esc(T(p.name))}</span></button>`;
     const history = (what, name, key) => ui.iconButton('rotate-ccw', state[what] ? `${T(name)}: ${state[what]} (${key})` : T(name), { disabled: !state[what], attrs: { 'data-act': what, 'data-any-click': true, 'data-key': what } });
     morph($('.pe-side'), `<div class="pe-nav">${PAGES.map(entry).join('')}</div><div class="pe-history">${history('undo', 'Undo', 'Ctrl+Z')}${history('redo', 'Redo', 'Ctrl+Y')}</div>
       ${app.button(T('Save'), 'save', { variant: 'primary', icon: 'save', disabled: !state.edited, attrs: { title: `${T('Save')} (Ctrl+S)`, 'data-key': 'save' } })}`);
@@ -173,6 +187,7 @@ export function mount(root, host) {
     focus: () => root.querySelector('.pe-side [aria-current]')?.focus({ preventScroll: true }),
     dispose() {
       gone = true;
+      clearTimeout(say.timer);
       document.removeEventListener('keydown', keys, true);
       document.querySelectorAll('dialog.pe-dlg').forEach((d) => d.close(''));
       for (const { page } of made.values()) page.dispose?.();

@@ -2104,6 +2104,12 @@
   "Nothing has been changed.": "Nichts wurde geändert.",
   "No differences in the fields this editor understands.": "Keine Unterschiede in den Daten, die dieser Editor versteht.",
   "Saved and verified.": "Gespeichert und geprüft.",
-  "Changed here from {0}: save to keep it, or Undo.": "Hier geändert von {0}: speichern zum Behalten, oder Rückgängig."
+  "Changed here from {0}: save to keep it, or Undo.": "Hier geändert von {0}: speichern zum Behalten, oder Rückgängig.",
+  "Second bar": "Zweite Leiste",
+  "All categories": "Alle Kategorien",
+  "Load": "Laden",
+  "No presets yet": "Noch keine Vorlagen",
+  "Loading replaces the whole bag": "Laden ersetzt den ganzen Beutel",
+  "not a bag preset": "keine Beutelvorlage"
  }
 }

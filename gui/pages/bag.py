@@ -482,11 +482,7 @@ class PaintPicker(QWidget):
             self.changed.emit(v)
 
 
-def parts_text(n):
-    """'1 paint part', '3 paint parts', or the note for an item whose parts are not known."""
-    if n is None:
-        return 'Paint parts not known'
-    return f'{n} paint part{"s" if n != 1 else ""}'
+parts_text = pi.parts_text
 
 
 def mask_paint(paint, n):
@@ -549,7 +545,7 @@ class PaintBox(QWidget):
 
     def for_item(self, item):
         """The colours to give an item: the box's colours, cut to the item's own parts."""
-        return mask_paint(self.vals, pi.paint_parts(item) if paintable(item) else 0)
+        return pi.paint_for(item, self.vals)
 
     def set_value(self, paint):
         self.vals = list(paint)

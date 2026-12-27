@@ -126,6 +126,44 @@ class Session:
         fresh.islands = {k: i for k, i in self.save.islands.items() if not i.edited and not i.changed_on_disk()}
         self.save, self.album = fresh, None
 
+    # ---------------------------------------------------------------- bag presets, kept as files of the editor
+    def _kept(self, folder, name=None):
+        """The folder of kept files, or the path of the one called `name`."""
+        d = os.path.join(self.state, folder)
+        os.makedirs(d, exist_ok=True)
+        if name is None:
+            return d
+        name = ''.join(c for c in str(name) if c.isprintable() and c not in '<>:"/\\|?*').strip(' .')[:60]
+        if not name:
+            raise ValueError('Give it a name first.')
+        return os.path.join(d, name + '.json')
+
+    def do_presets(self, a):
+        out = []
+        for f in sorted(os.listdir(self._kept('presets')), key=str.lower):
+            try:
+                with open(os.path.join(self._kept('presets'), f), encoding='utf-8') as fh:
+                    entries = json.load(fh)
+                if isinstance(entries, list):
+                    out.append({'name': os.path.splitext(f)[0], 'entries': entries})
+            except (OSError, ValueError):
+                continue
+        return {'presets': out}
+
+    def do_keep_preset(self, a):
+        """{name, folder or None}: the bag as it is now, among the kept presets or into a folder of the player."""
+        path = self._kept('presets', a['name'])
+        if a.get('folder'):
+            path = os.path.join(a['folder'], os.path.basename(path))
+        with open(path + '.new', 'w', encoding='utf-8') as f:
+            json.dump(self.save.common.export_bag(), f, indent=1, ensure_ascii=False)
+        os.replace(path + '.new', path)
+        return {'said': tr(f'Preset saved: {path if a.get("folder") else os.path.splitext(os.path.basename(path))[0]}')}
+
+    def do_drop_preset(self, a):
+        os.remove(self._kept('presets', a['name']))
+        return {}
+
     # ---------------------------------------------------------------- photos
     def _photos(self):
         if self.album is None:

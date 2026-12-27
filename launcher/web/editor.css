@@ -596,9 +596,11 @@ button.pe-stat:hover {
   margin-top: auto;
 }
 
-.pe-chip[aria-pressed="true"] {
-  background: var(--ink);
-  color: var(--bg);
+.pe .pe-chip[aria-pressed="true"] {
+  border-color: var(--acc);
+  background: var(--soft);
+  box-shadow: inset 0 0 0 1px var(--acc);
+  color: var(--ink);
 }
 
 .pe-tiles {
@@ -661,7 +663,7 @@ button.pe-stat:hover {
   opacity: 0.6;
 }
 
-.pe-row label {
+.pe-row > :is(label, b) {
   flex: 1;
   font-weight: 600;
 }
@@ -804,4 +806,421 @@ button.pe-stat:hover {
 
 .pe-changes strong {
   color: var(--acc-on-card);
+}
+
+/* ---- the bag ---- */
+.pe .pe-at-bag {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 14px;
+  overflow: hidden;
+}
+
+.pe-bag {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+  user-select: none;
+}
+
+.pe-slots-box h4 {
+  margin: 10px 0 6px;
+  color: var(--dim);
+  font-size: var(--text-detail);
+}
+
+.pe-bag-main,
+.pe-bag-bar {
+  display: grid;
+  grid-template-columns: repeat(10, var(--slot));
+  gap: 5px;
+}
+
+.pe-bag [data-slot] {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--slot);
+  height: var(--slot);
+  min-height: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl, 0);
+  touch-action: none;
+}
+
+.pe-bag [data-slot]:hover {
+  background: var(--hover);
+}
+
+.pe-bag [data-slot][aria-pressed="true"] {
+  border-color: var(--acc);
+  background: var(--soft);
+  box-shadow: inset 0 0 0 1px var(--acc);
+}
+
+.pe-bag .pe-pic {
+  width: 74%;
+  height: 74%;
+}
+
+.pe-bag [data-slot] b {
+  position: absolute;
+  right: 2px;
+  bottom: 1px;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 11px;
+  line-height: 15px;
+}
+
+.pe-dot {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+}
+
+.pe-bag .pe-dot {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+}
+
+.pe .pe-drop {
+  outline: 2px dashed var(--acc);
+  outline-offset: -2px;
+}
+
+.pe-ghost {
+  position: fixed;
+  z-index: 100;
+  top: 0;
+  left: 0;
+  width: 52px;
+  height: 52px;
+  opacity: 0.92;
+  pointer-events: none;
+}
+
+.pe-ghost .pe-pic {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+}
+
+.pe-band {
+  position: fixed;
+  z-index: 90;
+  border: 1px solid var(--acc);
+  background: color-mix(in srgb, var(--acc) 15%, transparent);
+  pointer-events: none;
+}
+
+.pe-bag-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.pe-items-card {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 150px;
+}
+
+.pe-items-card.pe-drop::after {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  content: attr(data-hint);
+  font-weight: 700;
+}
+
+.pe-items {
+  flex: 1;
+  grid-auto-rows: 104px;
+  margin: 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.pe-items .pe-tile {
+  position: relative;
+  overflow: hidden;
+  content-visibility: auto;
+  touch-action: pan-y;
+}
+
+.pe-items .pe-tile .pe-pic {
+  opacity: 1;
+}
+
+.pe-items .pe-tile > :is(em, small) {
+  position: absolute;
+  top: 4px;
+  left: 6px;
+}
+
+.pe-items .pe-empty {
+  grid-column: 1 / -1;
+}
+
+.pe-have {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--acc);
+}
+
+.pe-pic.glyph {
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  font-style: normal;
+}
+
+.pe-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.pe .pe-chip.small {
+  min-height: 30px;
+  padding: 3px 10px;
+  font-size: var(--text-detail);
+}
+
+.pe-chosen {
+  display: grid;
+  flex: none;
+  gap: 10px;
+}
+
+.pe-chosen .acts {
+  margin: 0;
+}
+
+.pe-about {
+  display: flex;
+  gap: 14px;
+  min-height: 58px;
+}
+
+.pe-about .pe-pic {
+  width: 52px;
+  height: 52px;
+}
+
+.pe-field {
+  display: grid;
+  grid-template-columns: 76px auto 1fr;
+  gap: 10px;
+  align-items: center;
+}
+
+.pe-field > .pe-picker {
+  grid-column: 2 / -1;
+}
+
+.pe-field > :is(label, span) {
+  color: var(--dim);
+  font-size: var(--text-detail);
+}
+
+.pe-colours {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.pe-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.pe-swatches button {
+  width: 21px;
+  height: 21px;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+}
+
+.pe-swatches button.own {
+  background: linear-gradient(135deg, transparent 46%, var(--dim) 46% 54%, transparent 54%);
+}
+
+.pe-swatches button[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--acc);
+}
+
+.pe-swatches button:disabled {
+  opacity: 0.35;
+}
+
+.pe-find .pe-item-count {
+  margin-inline-start: auto;
+}
+
+.pe-items-card .pe-find .select {
+  flex: 0 1 150px;
+}
+
+@media (max-height: 760px) {
+  .pe .pe-bag-side .pe-card {
+    padding: 10px 14px;
+  }
+
+  .pe-bag-side {
+    gap: 10px;
+  }
+
+  .pe-items {
+    grid-auto-rows: 82px;
+  }
+
+  .pe-items .pe-tile {
+    gap: 2px;
+    padding: 5px 4px;
+  }
+
+  .pe-chosen,
+  .pe-items-card {
+    gap: 7px;
+  }
+
+  .pe-about {
+    min-height: 0;
+  }
+
+  .pe-about .pe-pic {
+    width: 36px;
+    height: 36px;
+  }
+
+  .pe-about .pe-pic.none,
+  .pe-about p + p,
+  .pe-chosen .pe-colours small {
+    display: none;
+  }
+
+  .pe-about p {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+  }
+
+  .pe .pe-items-card .pe-find :is(.search, .select) {
+    flex: 1 1 110px;
+    min-width: 0;
+  }
+
+  .pe-chosen .acts {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .pe-chosen .acts .btn {
+    padding-inline: 10px;
+    font-size: var(--text-detail);
+  }
+
+  .pe-swatches button {
+    width: 17px;
+    height: 17px;
+  }
+
+  .pe-swatches {
+    gap: 4px;
+  }
+
+  .pe-chosen .btn:not(.pe-chip),
+  .pe-chosen .pe-number {
+    min-height: 32px;
+    padding-block: 3px;
+  }
+}
+
+/* ---- menus ---- */
+.pe-menu {
+  position: fixed;
+  min-width: 200px;
+  max-height: calc(100vh - 16px);
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl, 0);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.pe-menu::backdrop {
+  background: none;
+}
+
+.pe-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  padding: 5px 12px;
+  text-align: start;
+}
+
+.pe-menu button:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--hover);
+}
+
+.pe-menu button:disabled {
+  opacity: 0.45;
+}
+
+.pe-menu hr {
+  margin: 5px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+/* ---- what was just done ---- */
+.pe-said {
+  position: absolute;
+  z-index: 5;
+  bottom: 14px;
+  left: 50%;
+  max-width: 70%;
+  padding: 8px 18px;
+  overflow: hidden;
+  transform: translateX(-50%);
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl, 0);
+  background: var(--surface);
+  font-weight: 600;
+  pointer-events: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pe-said[hidden] {
+  display: none;
 }

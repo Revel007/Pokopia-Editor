@@ -2110,6 +2110,12 @@
   "Nothing has been changed.": "没有任何更改。",
   "No differences in the fields this editor understands.": "在本编辑器能识别的字段中没有差异。",
   "Saved and verified.": "已保存并校验。",
-  "Changed here from {0}: save to keep it, or Undo.": "在此处从“{0}”更改：保存以保留，或撤销。"
+  "Changed here from {0}: save to keep it, or Undo.": "在此处从“{0}”更改：保存以保留，或撤销。",
+  "Second bar": "第二栏",
+  "All categories": "全部类别",
+  "Load": "载入",
+  "No presets yet": "还没有预设",
+  "Loading replaces the whole bag": "载入会替换整个包包",
+  "not a bag preset": "不是包包预设"
  }
 }

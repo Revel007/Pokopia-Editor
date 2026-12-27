@@ -239,6 +239,21 @@ def paint_parts(item_id):
     return n if 1 <= n <= 3 else None
 
 
+def paint_for(item_id, paint):
+    """The colours of `paint` (one per part) this item can take: only those of its own paint parts, all if they are not
+    known, none if it cannot be dyed."""
+    n = paint_parts(item_id)
+    n = 3 if n is None else n
+    return tuple(v if k < n else 0 for k, v in enumerate(paint))
+
+
+def parts_text(n):
+    """'1 paint part', '3 paint parts', or the note for an item whose parts are not known."""
+    if n is None:
+        return 'Paint parts not known'
+    return f'{n} paint part{"s" if n != 1 else ""}'
+
+
 def has_icon(item_id):
     return meta().icons.has_item_icon(item_id)
 

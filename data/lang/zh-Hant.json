@@ -2110,6 +2110,12 @@
   "Nothing has been changed.": "沒有任何變更。",
   "No differences in the fields this editor understands.": "在本編輯器能辨識的欄位中沒有差異。",
   "Saved and verified.": "已儲存並驗證。",
-  "Changed here from {0}: save to keep it, or Undo.": "在此處從「{0}」變更：儲存以保留，或復原。"
+  "Changed here from {0}: save to keep it, or Undo.": "在此處從「{0}」變更：儲存以保留，或復原。",
+  "Second bar": "第二列",
+  "All categories": "全部類別",
+  "Load": "載入",
+  "No presets yet": "還沒有預設",
+  "Loading replaces the whole bag": "載入會取代整個包包",
+  "not a bag preset": "不是包包預設"
  }
 }

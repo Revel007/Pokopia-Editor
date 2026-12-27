@@ -2134,6 +2134,12 @@
   "Nothing has been changed.": "Ничего не изменено.",
   "No differences in the fields this editor understands.": "Нет отличий в данных, которые понимает редактор.",
   "Saved and verified.": "Сохранено и проверено.",
-  "Changed here from {0}: save to keep it, or Undo.": "Изменено здесь, было {0}: сохраните или отмените."
+  "Changed here from {0}: save to keep it, or Undo.": "Изменено здесь, было {0}: сохраните или отмените.",
+  "Second bar": "Вторая панель",
+  "All categories": "Все категории",
+  "Load": "Загрузить",
+  "No presets yet": "Пока нет наборов",
+  "Loading replaces the whole bag": "Загрузка заменит всю сумку",
+  "not a bag preset": "это не набор сумки"
  }
 }

@@ -8,6 +8,7 @@ import os
 import sys
 
 import pokopia_extras as px
+import pokopia_items as pi
 import pokopia_save as ps
 from gui import i18n
 from gui.i18n import tr
@@ -115,7 +116,7 @@ def overview(save, a):
         'name': c.player_name, 'face': face(78), 'version': c.L.game, 'folder': save.folder,
         'saved': when(datetime.datetime.fromtimestamp(os.path.getmtime(c.path))),
         'tiles': [tile('Residents', 'residents', len(vs), f'{maxed} at max friendship', maxed / len(vs) if vs else 0),
-                  tile('Bag', None, len(filled), f'of {ps.INV_COUNT} slots filled', len(filled) / ps.INV_COUNT),
+                  tile('Bag', 'bag', len(filled), f'of {ps.INV_COUNT} slots filled', len(filled) / ps.INV_COUNT),
                   tile('Moves', 'moves', moves, f'of {len(ps.PUBLIC_SKILLS)} learned · {extras} of {len(ps.EXTRAS)} extras',
                        moves / len(ps.PUBLIC_SKILLS)),
                   tile('Emotes', 'moves', learned, f'of {len(emotes)} learned', learned / len(emotes)),
@@ -298,7 +299,59 @@ def review(save, a):
     return {'lines': change_lines(save.pending_changes())}
 
 
-PAGES = {'overview': overview, 'collection': collection, 'wardrobe': wardrobe, 'moves': moves, 'residents': residents,
+def items(save, a):
+    """Every item of the game version, once per save: the lists of the bag and of the map's Items tool."""
+    c = save.common
+    ids = [i for i in pi.browsable_ids() if c.knows('item', i)]
+    # a slot may hold an item the list does not show
+    ids += sorted({c.get_slot(s)[0] for s in c.filled_slots()} - set(ids))
+    return {'categories': [{'id': k, 'name': f'{glyph}  {tr(label)}'} for k, label, _, glyph in pi.CATEGORIES],
+            'items': [{'id': i, 'name': tr(ps.item_name(i)), 'find': f'{i18n.hay(ps.item_name(i))} #{i}', 'category': pi.category(i),
+                       'picture': item_picture(i), 'glyph': pi.CAT_GLYPH[pi.category(i)], 'first': pi.is_first_of_name(i),
+                       'same': pi.duplicate_count(i), 'tag': tr(ps.TAG_LABEL.get(ps.item_tag(i), '')), 'kind': ps.item_tag(i) or '',
+                       'parts': (pi.paint_parts(i) or 3) if pi.dyeable(i) else 0, 'note': tr(pi.note(i))} for i in ids],
+            'colours': colours(), 'dlc': ps.TAG_DLC}
+
+
+def colours():
+    return [{'id': 0, 'name': tr('Own colour (no paint)'), 'colour': None}] + \
+        [{'id': v, 'name': tr(n.capitalize()), 'colour': col} for v, (n, col) in ps.PAINT_COLORS.items()]
+
+
+def bag(save, a):
+    c = save.common
+    return {'slots': [[i, n, list(ps.unpack_paint(raw)) if raw & ps.PAINT_BITS else None]
+                      for i, n, raw in (c.get_slot(s) for s in range(ps.INV_COUNT))],
+            'main': ps.INV_MAIN, 'filled': tr(f'{len(c.filled_slots())} / {ps.INV_COUNT} filled'),
+            'obtained': sorted(c.catalog_items())}
+
+
+def slot_name(s):
+    return f'Slot {s}' if s < ps.INV_MAIN else f'Second bar {s - ps.INV_MAIN + 1}'
+
+
+def about_item(save, a):
+    """{slot} or {item}: the title and the lines about it."""
+    c, s = save.common, a.get('slot')
+    i, n, raw = c.get_slot(s) if s is not None else (a['item'], 0, 0)
+    if not i:
+        return {'title': tr(f'{slot_name(s)}: empty'), 'lines': [tr('Drag an item here, or choose one above and press Put.')]}
+    dye, parts = pi.dyeable(i), pi.parts_text(pi.paint_parts(i) or None).lower()
+    if s is not None:
+        paint = ps.describe_paint(ps.unpack_paint(raw))
+        facts = [slot_name(s), f'Item ID {i}', pi.CAT_LABEL[pi.category(i)]]
+        colour = f'Dyed {paint} · {parts}' if paint and dye else f'Dyeable · own colour · {parts}' if dye else 'Can’t be dyed'
+    else:
+        size, have = pi.placeable(i), sum(c.get_slot(k)[1] for k in c.filled_slots() if c.get_slot(k)[0] == i)
+        facts = [f'ID {i}', pi.CAT_LABEL[pi.category(i)], f'{size[0]} × {size[2]} blocks, {size[1]} high' if size else 'not placeable',
+                 'in your catalog' if c.catalog_state(i) else 'not in your catalog yet'] + ([f'{have} in your bag'] if have else [])
+        colour = f'Dyeable · {parts}' if dye else 'Can’t be dyed'
+    note, tag = pi.note(i), ps.item_tag(i)
+    lines = [' · '.join(tr(f) for f in facts), tr(colour)] + ([tr(note)] if note else []) + ([tr(ps.TAG_LONG[tag])] if tag else [])
+    return {'title': tr(ps.item_name(i)) + (f'  ×{n}' if n else ''), 'lines': lines}
+
+
+PAGES = {'bag': bag, 'items': items, 'about_item': about_item, 'overview': overview, 'collection': collection, 'wardrobe': wardrobe, 'moves': moves, 'residents': residents,
          'resident': resident, 'accessories': accessories, 'quests': quests, 'quest': quest, 'advanced': advanced,
          'compare': compare, 'review': review}
 
@@ -331,6 +384,114 @@ def max_friends(c, a):
 def fill_stacks(c, a):
     low = [s for s in c.filled_slots() if c.get_slot(s)[1] < 99]
     return f'{len(low)} bag stacks to 99', _each(low, lambda s: c.set_count(s, 99))
+
+
+def _slots(ids):
+    return f'{len(ids)} slot{"s" if len(ids) != 1 else ""}'
+
+
+def item_label(i, paint=None):
+    p = ps.describe_paint(paint or ())
+    return f'{ps.item_name(i)} ({p})' if p else ps.item_name(i)
+
+
+def _filled(c, a):
+    ids = [s for s in a['slots'] if c.get_slot(s)[0]]
+    if not ids:
+        raise ValueError('Select at least one filled slot.')
+    return ids
+
+
+def _new_item(a):
+    i = int(a['item'])
+    return i, int(a['count']), pi.paint_for(i, a.get('paint') or (0, 0, 0))
+
+
+@edit
+def put(c, a):
+    """{slots, item, count, paint}; stack: more of the same goes on top"""
+    (i, n, paint), ids = _new_item(a), a['slots']
+    if a.get('stack') and len(ids) == 1 and c.get_slot(ids[0])[0] == i and c.get_paint(ids[0]) == paint:
+        now = c.get_slot(ids[0])[1]
+        if now >= 255:
+            raise ValueError(f'{item_label(i, paint)} is already a full stack (255).')
+        return f'{item_label(i, paint)} stack {now} → {min(255, now + n)}', lambda: c.set_count(ids[0], min(255, now + n))
+    name = item_label(i, paint)
+    label = f'{name} ×{n} into slot {ids[0]}' if len(ids) == 1 and a.get('stack') else f'{name} ×{n} into {_slots(ids)}'
+    return label, _each(ids, lambda s: c.set_slot(s, i, n, paint))
+
+
+@edit
+def add_item(c, a):
+    i, n, paint = _new_item(a)
+    return f'Add {item_label(i, paint)} ×{n}', lambda: c.add_item(i, n, paint)
+
+
+@edit
+def move_slot(c, a):
+    """{from, to, copy}"""
+    src, dst = a['from'], a['to']
+    if a.get('copy'):
+        i, n, _ = c.get_slot(src)
+        paint = c.get_paint(src)
+        return f'Copy slot {src} to {dst}', lambda: c.set_slot(dst, i, n, paint)
+    return f'Swap slots {src} and {dst}', lambda: c.swap_slots(src, dst)
+
+
+@edit
+def empty_slots(c, a):
+    ids = _filled(c, a)
+    return f'Remove {_slots(ids)} from the bag', _each(ids, lambda s: c.set_slot(s, 0, 0))
+
+
+@edit
+def amount(c, a):
+    """{slots or None for all filled, count or by}"""
+    ids = c.filled_slots() if a.get('slots') is None else _filled(c, a)
+    if a.get('by'):
+        d = 1 if a['by'] > 0 else -1
+        return f'Amount {"+" if d > 0 else "−"}1 for {_slots(ids)}', _each(ids, lambda s: c.set_count(s, max(1, min(255, c.get_slot(s)[1] + d))))
+    n = int(a['count'])
+    return f'All stacks to {n}' if a.get('slots') is None else f'Amount {n} for {_slots(ids)}', _each(ids, lambda s: c.set_count(s, n))
+
+
+@edit
+def paint_slots(c, a):
+    ids = [s for s in _filled(c, a) if pi.dyeable(c.get_slot(s)[0])]
+    if not ids:
+        raise ValueError('None of the selected items can be dyed.')
+    new = {s: pi.paint_for(c.get_slot(s)[0], a['paint']) for s in ids}
+    return f'Paint {_slots(ids)} {ps.describe_paint(new[ids[0]]) or "own colour"}', _each(ids, lambda s: c.set_paint(s, *new[s]))
+
+
+@edit
+def sort_bag(c, a):
+    if a['by'] == 'id':
+        return 'Sort bag by ID', c.sort_main
+    return 'Sort bag by name', lambda: c.sort_main(i18n.sort_key)
+
+
+@edit
+def duplicate(c, a):
+    ids = _filled(c, a)
+    return f'Copy {_slots(ids)} into empty slots', _each(ids, lambda s: c.add_item(*c.get_slot(s)[:2], c.get_paint(s)))
+
+
+@edit
+def paste(c, a):
+    """{at, clip: [[item, count, paint]]}"""
+    pairs = list(zip(range(a['at'], ps.INV_COUNT), a['clip']))
+    return f'Paste {_slots(pairs)} at slot {a["at"]}', _each(pairs, lambda p: c.set_slot(p[0], p[1][0], p[1][1], tuple(p[1][2] or (0, 0, 0))))
+
+
+@edit
+def preset(c, a):
+    """{entries}: the whole bag, as export_bag writes it"""
+    entries = a['entries']
+    if not isinstance(entries, list) or not all(isinstance(e, dict) and {'slot', 'id', 'count'} <= e.keys() and c.knows('item', int(e['id']))
+                                                for e in entries):
+        raise ValueError(f'Cannot read preset: {"not a bag preset"}')
+    return f'Load bag preset ({len(entries)} items)', lambda: c.import_bag(entries)
 
 
 @edit
