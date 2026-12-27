@@ -310,6 +310,9 @@ class MapTests(unittest.TestCase):
             except (ValueError, AttributeError):
                 pass
         self.assertEqual(before, bytes(self.isl.d[pi.GRID:pi.GRID + 4 * pi.CHUNK_BYTES]))
+        with self.assertRaises(TypeError):
+            self.s.on({'t': 'point', 'scene': self.n, 'n': 8, 'kind': 'move', 'ray': [None] * 6})
+        self.assertEqual(self.got()['n'], 8)        # answered all the same: the page waits for it
         self.s.on({'t': 'point', 'scene': 99, 'kind': 'down', 'ray': [0, 0, 0, 0, -1, 0]})       # of an area that is gone
         self.assertEqual(self.w.messages, [])
 

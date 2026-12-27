@@ -200,9 +200,11 @@ class Session:
         t = self.tools
         t.distance = float(m.get('distance') or 100)
         self._look(m)
-        ray = t.to_world(m['ray']) if m.get('ray') else None
-        self._tool(lambda: t.point(m['kind'], ray, bool(m.get('shift')), bool(m.get('ctrl'))))
-        self.push_map(n=m.get('n'))
+        try:
+            ray = t.to_world(m['ray']) if m.get('ray') else None
+            self._tool(lambda: t.point(m['kind'], ray, bool(m.get('shift')), bool(m.get('ctrl'))))
+        finally:
+            self.push_map(n=m.get('n'))         # the page sends nothing more before this one is answered
 
     def _look(self, m):
         """Where the camera looks, in world cells: Find starts there."""

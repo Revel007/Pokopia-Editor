@@ -150,7 +150,7 @@ def font_families():
 
 # ---------------------------------------------------------------- looking up
 # "{0} block{1}", "{0} items": the first one is a number, so that a name ending in "block" is not taken for a count
-_COUNTED = re.compile(r'\{(\d+)\} (?!live)(?:[a-z]+ )?[a-z]+(?:\{\d+\}|s\b)|^\{(?=0)(\d)\} of ')
+_COUNTED = re.compile(r'\{(\d+)\} (?!live|with this)(?:[a-z]+ )?[a-z]+(?:\{\d+\}|s\b)|^\{(?=0)(\d)\} of ')
 _WORD = re.compile(r'[A-Za-z]{2}')
 _PATH = re.compile(r'(?:[A-Za-z]:[\\/]|%\w+%|/|~/|https?:)\S')
 _MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']

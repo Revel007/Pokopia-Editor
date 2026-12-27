@@ -23,6 +23,10 @@ void main() {
   colour = v - v.yzww * vec4(1.0 / 255.0, 1.0 / 255.0, 1.0 / 255.0, 0.0);
 }`;
 
+// on the flat map the icons lie down, as standing ones cannot be seen from straight above
+const STANDING = 'vec3 p = a_base + right * ((a - 0.5) * a_size.x) + vec3(0.0, b * a_size.y, 0.0);';
+export const LYING = SHADERS['cards.vert'].replace(STANDING, 'vec3 p = a_base + vec3((a - 0.5) * a_size.x, 0.6 * a_size.y, (0.5 - b) * a_size.y);');
+
 export class Map3D {
   camera = new Camera();
   show = { objects: true, shadows: true, water: true, turning: false };
@@ -69,9 +73,9 @@ export class Map3D {
   }
 
   // ---------------------------------------------------------------- what goes to the graphics card once
-  program(name, vertex = name, fragment = SHADERS[`${name}.frag`]) {
+  program(name, vertex = name, fragment = SHADERS[`${name}.frag`], above = SHADERS[`${vertex}.vert`]) {
     const { gl } = this, p = gl.createProgram();
-    for (const [type, source] of [[gl.VERTEX_SHADER, SHADERS[`${vertex}.vert`]], [gl.FRAGMENT_SHADER, fragment]]) {
+    for (const [type, source] of [[gl.VERTEX_SHADER, above], [gl.FRAGMENT_SHADER, fragment]]) {
       const s = gl.createShader(type);
       gl.shaderSource(s, source);
       gl.compileShader(s);
@@ -85,6 +89,7 @@ export class Map3D {
   makePrograms() {
     const { gl } = this, P = {};
     for (const n of ['sky', 'terrain', 'ocean', 'water', 'shadow', 'boxes', 'boxshadow', 'cards', 'cap', 'models', 'modelshadow']) P[n] = this.program(n);
+    P.lying = this.program('cards', 'cards', SHADERS['cards.frag'], LYING);
     for (const n of ['ghost', 'ghostx']) P[n] = this.program(n, 'ghost');
     for (const n of ['terrain', 'water', 'boxes', 'models']) P[`${n}Depth`] = this.program(n, n, DEPTH);
     for (const [name, p] of Object.entries(P)) {        // asked for only now, so the driver can build them side by side
@@ -387,7 +392,7 @@ export class Map3D {
     if (show.objects) this.part('boxes', s.parts.boxes, 36);
     gl.disable(gl.CULL_FACE);
     if (this.cut < ALL && this.lidCut === this.cut) this.part('cap', { array: this.empty, count: 1 }, 6);
-    if (show.objects) { this.part('cards', s.parts.cards, 6); this.models('models', this.simple ? 1 : 0); }
+    if (show.objects) { this.part(camera.flat ? 'lying' : 'cards', s.parts.cards, 6); this.models('models', this.simple ? 1 : 0); }
     if (s.info.ocean) this.part('ocean', { array: this.empty, count: 2 }, 6);
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);

@@ -238,7 +238,7 @@ export class Panels {
       ${r.picture ? app.picture(r.picture, 'small') : ''}<span>${esc(r.name)}</span><em>${app.number(r.count)}</em></label>`).join('')}</div>`;
     let name;
     const ok = await dialog({
-      title: `${T('Clean up…')} ${b.name}`, wide: true, answers: [['', app.t('Cancel'), 'quiet'], ['ok', T('Save blueprint'), 'primary']],
+      title: `${T('Clean up…').replace(/…|\.\.\./, '')}: ${b.name}`, wide: true, answers: [['', app.t('Cancel'), 'quiet'], ['ok', T('Save blueprint'), 'primary']],
       body: `<div class="pe-two"><div>${list('kinds', d.kinds)}</div><div>${list('heights', d.heights.map((h) => ({ id: String(h.y), name: `Y ${h.y}`, count: h.count })))}</div></div>
         <div class="pe-row"><span class="pe-kept">${d.kept} / ${d.all}</span><input class="field" id="pe-clean-name" value="${esc(b.name)}" aria-label="${esc(T('Save blueprint'))}"></div>`,
       ready(el) {

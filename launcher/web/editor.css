@@ -795,6 +795,15 @@ button.pe-stat:hover {
   overflow-y: auto;
 }
 
+.pe-dlg em {
+  color: var(--dim);
+  font-style: normal;
+}
+
+.pe-kept {
+  white-space: nowrap;
+}
+
 .pe-changes li {
   padding: 5px 0;
   border-top: 1px solid var(--line);

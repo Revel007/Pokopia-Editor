@@ -35,7 +35,8 @@ export class Pointer {
 
   // ---------------------------------------------------------------- messages
   tell(kind, e = null) {
-    const map = this.map(), ray = map?.sight(...this.place(...this.at));
+    // a page that is not shown has no size: then only 'leave' can be told, and that needs no place
+    const ray = kind === 'leave' || !this.canvas.getBoundingClientRect().width ? null : this.map()?.sight(...this.place(...this.at));
     if (!ray && kind !== 'leave') return;
     const m = { kind, ray, shift: !!e?.shiftKey, ctrl: !!(e?.ctrlKey || e?.metaKey) };
     if (kind === 'move') this.move = m;

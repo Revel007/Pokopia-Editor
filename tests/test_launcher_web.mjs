@@ -75,6 +75,11 @@ test('the line of sight through a point of the picture, in 3D and on the flat ma
   near([edge[0], edge[2]], [10 + 2 * high, 30 + high], 1e-6);      // right is east, down is south
 });
 
+test('icons lie down on the flat map', async () => {
+  const [{ LYING }, { SHADERS }] = [await import('../launcher/web/map3d.js'), await import('../launcher/web/shaders.js')];
+  assert.notEqual(LYING, SHADERS['cards.vert']);        // the line of the shader that is replaced is still there
+});
+
 test('colours: one for all parts or one per part', async () => {
   const { cut, marked, painted } = await import('../launcher/web/colours.js');
   assert.deepEqual([cut([1, 2, 3], 2), cut(null, 3)], [[1, 2, 0], [0, 0, 0]]);
@@ -117,6 +122,11 @@ test('the pointer: one message at a time, and the camera takes what the tool doe
   e('pointermove', 40, 10, { button: 2, buttons: 2 });
   e('pointerup', 40, 10, { button: 2, buttons: 0 });
   assert.deepEqual([turned.at(-1), kinds().includes('right')], [['pan', 30, 0], false]);
+  canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 0, height: 0 });     // another page is shown
+  p.reset();
+  e('pointermove', 1, 1);
+  e('pointerleave', 1, 1);
+  assert.deepEqual(sent.map((m) => [m.kind, m.ray]), [['leave', null]]);
   p.answer({ n: 999, rest: true });
   p.dispose();
 });

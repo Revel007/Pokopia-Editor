@@ -91,6 +91,12 @@ class TranslationTests(unittest.TestCase):
         for path in (r'C:\Save\Bag', '/home/Bag/Save', '%APPDATA%\\Bag'):
             self.assertEqual(i18n.tr(path), path)
 
+    def test_a_question_about_a_named_island(self):
+        with open(os.path.join(i18n.LANG_DIR, 'de.json'), encoding='utf-8') as f:
+            source, german = next((k, v) for k, v in json.load(f)['strings'].items() if k.startswith('Replace all of {0} with'))
+        i18n.set_language('de')
+        self.assertEqual(i18n.tr(source.replace('{0}', 'Someplace')), german.replace('{0}', 'Someplace'))
+
     def test_search_finds_both_names(self):
         i18n.set_language('zh-Hant')
         self.assertIn('mew', i18n.hay('Mew'))
