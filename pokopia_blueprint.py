@@ -153,9 +153,10 @@ def capture(isl, handles, box=None, blocks=True, name='', ys=None):
     if not objs and not cells:
         raise pi.EditError('Nothing to copy there: no objects and nothing built.')
     # the ground the build stands on: the most common height of the island's own ground in the area (blocks the
-    # player placed do not count, so walls and floors do not lift it), else what the objects stand on
+    # player placed do not count, so walls and floors do not lift it), else what the objects stand on. That too when
+    # objects are copied without the blocks: the paving they stood on does not come along
     base = None
-    nat = isl.natural_ground(x0, z0, x1, z1)
+    nat = isl.natural_ground(x0, z0, x1, z1) if blocks or not objs else None
     if nat:
         base = Counter(nat.values()).most_common(1)[0][0]
     if base is None and objs:

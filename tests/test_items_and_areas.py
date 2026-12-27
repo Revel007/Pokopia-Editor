@@ -122,6 +122,14 @@ class CaptureTests(unittest.TestCase):
         self.assertEqual(bp.w, 5)
         self.assertEqual({b[0] for b in bp.blocks}, {0, 1, 2, 3})
 
+    def test_objects_alone_do_not_float(self):
+        # paving a block above the natural ground stays where it is: what stood on it comes down to the ground
+        self.isl.natural_ground = lambda *_: {(0, 0): 3}
+        self.isl.get_cell = lambda x, y, z: 3
+        self.isl.cls = lambda c: pi.C_SOLID
+        self.assertEqual([o['y'] for o in pbp.capture(self.isl, [1], blocks=False).objects], [1])
+        self.assertEqual([o['y'] for o in pbp.capture(self.isl, [1], box=(0, 0, 3, 0)).objects], [2])
+
 
 if __name__ == '__main__':
     unittest.main()
