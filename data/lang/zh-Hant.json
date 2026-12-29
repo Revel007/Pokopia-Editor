@@ -2133,6 +2133,23 @@
   "Higher": "升高",
   "Kinds": "種類",
   "That blueprint is gone.": "該藍圖已不存在。",
-  "Nothing would be left": "將什麼都不剩"
+  "Nothing would be left": "將什麼都不剩",
+  "A home for {0}": "{0}的住處",
+  "Residents living here: {0}": "住在這裡的居民：{0}",
+  "Only {0} are out at a time: it can take a while to meet them": "同時只會出現 {0} 隻：可能要過一會兒才能遇到",
+  "Move in": "搬入",
+  "Choose a home…": "選擇住處…",
+  "Missing from the game": "遊戲中不存在",
+  "Not on any island in the game: choose a home to bring them back": "在遊戲中不在任何島上：選擇住處即可找回",
+  "Finished habitats nobody lives in": "已完成且沒有寶可夢居住的棲息地",
+  "No empty habitat: make one on the Island Map": "沒有空的棲息地：請在島嶼地圖上建造",
+  "Lives in a house: move them in the game": "住在房子裡：請在遊戲中為其搬家",
+  "Missing": "失蹤",
+  "Their home": "目前住處",
+  "Brought {0} back to {1}": "已將{0}找回：{1}",
+  "1.18.0: Choose a home": "1.18.0：選擇住處",
+  "Residents: give anyone an empty habitat on any island · this also brings back residents missing from the game": "居民：可為任何居民選擇任意島上的空棲息地 · 從遊戲中消失的居民也會因此回來",
+  "1.18.0: Moves to other islands": "1.18.0：搬到其他島",
+  "Residents moved to an island they had never been on show up there now · before, they vanished": "搬到從未去過的島的居民現在會出現在那裡 · 以前會消失"
  }
 }

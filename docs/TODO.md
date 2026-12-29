@@ -65,3 +65,5 @@ Updated 2026-12-23 (for 1.15.0).
 - **Issue 15:** let the regular Tangrowth move to the main islands.
 - **Issue 16:** add a Pokémon straight to the residents list (a new villager record). Part of the record is not
   decoded yet; residents already in the save can be moved into any finished habitat.
+- **Choose a home (1.18.0):** the same button in the launcher version's Residents page; moving residents into houses (home types 2
+  and 3, several residents per house).

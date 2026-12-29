@@ -2127,6 +2127,23 @@
   "Higher": "Más alto",
   "Kinds": "Tipos",
   "That blueprint is gone.": "Ese plano ya no existe.",
-  "Nothing would be left": "No quedaría nada"
+  "Nothing would be left": "No quedaría nada",
+  "A home for {0}": "Una casa para {0}",
+  "Residents living here: {0}": "Residentes que viven aquí: {0}",
+  "Only {0} are out at a time: it can take a while to meet them": "Solo {0} salen a la vez: puedes tardar en encontrarlos",
+  "Move in": "Mudar aquí",
+  "Choose a home…": "Elegir una casa…",
+  "Missing from the game": "No está en el juego",
+  "Not on any island in the game: choose a home to bring them back": "No está en ninguna isla del juego: elige una casa para que vuelva",
+  "Finished habitats nobody lives in": "Hábitats terminados donde no vive nadie",
+  "No empty habitat: make one on the Island Map": "No hay hábitats libres: haz uno en el Mapa de la isla",
+  "Lives in a house: move them in the game": "Vive en una casa: múdalo en el juego",
+  "Missing": "Desaparecido",
+  "Their home": "Su casa",
+  "Brought {0} back to {1}": "{0} ha vuelto: {1}",
+  "1.18.0: Choose a home": "1.18.0: Elegir una casa",
+  "Residents: give anyone an empty habitat on any island · this also brings back residents missing from the game": "Residentes: da a cualquiera un hábitat libre en cualquier isla · así también vuelven los que faltan en el juego",
+  "1.18.0: Moves to other islands": "1.18.0: Mudanzas a otras islas",
+  "Residents moved to an island they had never been on show up there now · before, they vanished": "Los residentes mudados a una isla nueva para ellos ya aparecen allí · antes desaparecían"
  }
 }

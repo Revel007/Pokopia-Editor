@@ -2133,6 +2133,23 @@
   "Higher": "升高",
   "Kinds": "种类",
   "That blueprint is gone.": "该蓝图已不存在。",
-  "Nothing would be left": "将什么都不剩"
+  "Nothing would be left": "将什么都不剩",
+  "A home for {0}": "{0}的住处",
+  "Residents living here: {0}": "住在这里的居民：{0}",
+  "Only {0} are out at a time: it can take a while to meet them": "同时只会出现 {0} 只：可能要过一会儿才能遇到",
+  "Move in": "搬入",
+  "Choose a home…": "选择住处…",
+  "Missing from the game": "游戏中不存在",
+  "Not on any island in the game: choose a home to bring them back": "在游戏中不在任何岛上：选择住处即可找回",
+  "Finished habitats nobody lives in": "已完成且没有宝可梦居住的栖息地",
+  "No empty habitat: make one on the Island Map": "没有空的栖息地：请在岛屿地图上建造",
+  "Lives in a house: move them in the game": "住在房子里：请在游戏中为其搬家",
+  "Missing": "失踪",
+  "Their home": "当前住处",
+  "Brought {0} back to {1}": "已将{0}找回：{1}",
+  "1.18.0: Choose a home": "1.18.0：选择住处",
+  "Residents: give anyone an empty habitat on any island · this also brings back residents missing from the game": "居民：可为任何居民选择任意岛上的空栖息地 · 从游戏中消失的居民也会因此回来",
+  "1.18.0: Moves to other islands": "1.18.0：搬到其他岛",
+  "Residents moved to an island they had never been on show up there now · before, they vanished": "搬到从未去过的岛的居民现在会出现在那里 · 以前会消失"
  }
 }

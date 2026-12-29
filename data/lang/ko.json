@@ -2127,6 +2127,23 @@
   "Higher": "더 높게",
   "Kinds": "종류",
   "That blueprint is gone.": "그 청사진은 더 이상 없습니다.",
-  "Nothing would be left": "아무것도 남지 않습니다"
+  "Nothing would be left": "아무것도 남지 않습니다",
+  "A home for {0}": "{0}의 집",
+  "Residents living here: {0}": "여기 사는 주민: {0}",
+  "Only {0} are out at a time: it can take a while to meet them": "한 번에 {0}마리만 나옵니다: 만나기까지 시간이 걸릴 수 있습니다",
+  "Move in": "이사하기",
+  "Choose a home…": "집 고르기…",
+  "Missing from the game": "게임에 없음",
+  "Not on any island in the game: choose a home to bring them back": "게임의 어느 섬에도 없습니다: 집을 고르면 돌아옵니다",
+  "Finished habitats nobody lives in": "아무도 살지 않는 완성된 서식지",
+  "No empty habitat: make one on the Island Map": "빈 서식지 없음: 섬 지도에서 만드세요",
+  "Lives in a house: move them in the game": "집에 살고 있습니다: 게임에서 옮기세요",
+  "Missing": "사라짐",
+  "Their home": "지금 집",
+  "Brought {0} back to {1}": "{0} 돌아옴: {1}",
+  "1.18.0: Choose a home": "1.18.0: 집 고르기",
+  "Residents: give anyone an empty habitat on any island · this also brings back residents missing from the game": "주민: 어느 섬이든 빈 서식지에 살게 할 수 있습니다 · 게임에서 사라진 주민도 돌아옵니다",
+  "1.18.0: Moves to other islands": "1.18.0: 다른 섬으로 이사",
+  "Residents moved to an island they had never been on show up there now · before, they vanished": "처음 가는 섬으로 옮긴 주민도 이제 그곳에 나타납니다 · 전에는 사라졌습니다"
  }
 }

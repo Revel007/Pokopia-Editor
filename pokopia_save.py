@@ -1622,6 +1622,7 @@ class SaveFolder:
         self.common = WorldSave(path, self.world, player) if self.world else CommonSave(path)
         self.islands = {}            # area -> pokopia_island.Island opened for editing
         self.order, self.redo_order = [], []   # undo history across CMNDAT ('c') and islands (area numbers)
+        self._peeks = {}             # area -> (file time and size, island_peek's answer)
 
     # ---------- one undo history for the common save and the islands ----------
     @property
@@ -1689,16 +1690,95 @@ class SaveFolder:
             lines += isl.summary()
         return lines
 
+    # ---------- residents and the islands' own lists of them ----------
+    # The home (CMNDAT) says where a resident lives; the island (STGDAT) lists who is there. The game brings out only those
+    # whom both agree on (pokopia_island, 2026-12-28), so a resident with a home on an island that does not list them is gone.
+    def island_peek(self, area):
+        """(residents listed on an island, its habitats), or None without a readable island file. Knows unsaved edits."""
+        import pokopia_island as pi
+        isl = self.islands.get(area)
+        if isl:
+            return pi.residents_on(isl.d, isl.L), isl.habitats
+        path = self.stage_files().get(area)
+        if not path:
+            return None
+        st = os.stat(path)
+        key = (st.st_mtime_ns, st.st_size)
+        if self._peeks.get(area, (None,))[0] != key:
+            try:
+                d, lay = pi.peek(path)
+                self._peeks[area] = key, (pi.residents_on(d, lay), pi.read_habitats(d, lay))
+            except (OSError, FormatError):
+                self._peeks[area] = key, None
+        return self._peeks[area][1]
+
+    def _unlisted(self):
+        """Residents whom the island they belong to does not list."""
+        c, out, peeks = self.common, set(), {}
+        for i in c.villagers():
+            if not (i < len(VILLAGER_NAMES) and VILLAGER_NAMES[i].strip()):
+                continue        # one of the story's own characters
+            area = c.data[c.L.home + i * HOME_SIZE + 3]
+            if area not in peeks:
+                peeks[area] = self.island_peek(area)
+            if peeks[area] and i not in peeks[area][0]:
+                out.add(i)
+        return out
+
+    def missing(self):
+        """Residents the game does not bring out, unless they got a home since the save was opened."""
+        c = self.common
+        homes = [slice(c.L.home + i * HOME_SIZE, c.L.home + (i + 1) * HOME_SIZE) for i in range(VIL_COUNT)]
+        return {i for i in self._unlisted() if c.data[homes[i]] == c.orig_data[homes[i]]}
+
+    def arrivals(self):
+        """{area: [(resident, (x, y, z))]}: who goes on an island's list with this save, as they live in a habitat there."""
+        c, out = self.common, {}
+        for i in sorted(self._unlisted()):
+            t, uid, area = struct.unpack_from('<BHB', c.data, c.L.home + i * HOME_SIZE)
+            if t == 1 and uid and any(h.uid == uid and h.finished for h in self.island_peek(area)[1]):
+                out.setdefault(area, []).append((i, struct.unpack_from('<3h', c.data, c.L.home + i * HOME_SIZE + 6)))
+        return out
+
+    def _island_blobs(self):
+        """[(area, file name, bytes to write, the data in them, Layout)] of every island that changes with this save."""
+        import pokopia_island as pi
+        out, new = [], self.arrivals()
+        for isl in self.edited_islands():
+            isl.refuse_lost()
+        for area in sorted({a for a, isl in self.islands.items() if isl.edited} | set(new)):
+            isl = self.islands.get(area)
+            if isl and isl.edited:
+                path, original, d, lay = isl.path, isl.original, isl.d, isl.L
+            else:               # as it is on the disk now
+                path = self.stage_files()[area]
+                with open(path, 'rb') as f:
+                    original = f.read()
+                d, lay = pi.decode(original), pi.layout_of(original)
+            if area in new:
+                d = bytearray(d)
+                for i, spot in new[area]:
+                    for ofs, row in pi.resident_rows(d, lay, i, spot):
+                        d[ofs:ofs + len(row)] = row
+            blob = pi.encode(original, d)
+            pi.check(blob, d, lay, name_of(AREA_NAMES, area, 'Area'))
+            out.append((area, os.path.basename(path), blob, d, lay))
+        return out
+
     def _moved_homes(self):
         """Who got another habitat. The home record has only its number; its name is on the island."""
-        c, out = self.common, []
+        c, out, moved = self.common, [], set()
         for i in c.villagers():
             h = c.L.home + i * HOME_SIZE
             uid, area = struct.unpack_from('<HB', c.data, h + 1)
             if (uid, area) == struct.unpack_from('<HB', c.orig_data, h + 1):
                 continue
-            to = next((x.name for x in self.islands[area].habitats if x.uid == uid), None) if area in self.islands else None
+            here = self.island_peek(area)
+            to = next((x.name for x in here[1] if x.uid == uid), None) if here else None
             out.append(f'Moved {name_of(VILLAGER_NAMES, i, "Resident")} into the {to or name_of(AREA_NAMES, area, "habitat")}')
+            moved.add(i)
+        for area, who in self.arrivals().items():
+            out += [f'Brought {name_of(VILLAGER_NAMES, i, "Resident")} back to {name_of(AREA_NAMES, area, "Area")}' for i, _ in who if i not in moved]
         return out
 
     def game_backup(self):
@@ -1758,11 +1838,7 @@ class SaveFolder:
         # validate what we are about to write
         _validate_bytes(new_bytes, self.common.file_data())
         player_bytes = self.common.player_bytes() if self.world else None
-        island_bytes = []
-        for isl in self.edited_islands():
-            blob = isl.to_bytes()
-            isl.validate(blob)
-            island_bytes.append((isl, blob))
+        island_bytes = self._island_blobs()
         backup = None
         if in_place:
             ts = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
@@ -1793,14 +1869,17 @@ class SaveFolder:
         again = CommonSave(dst)
         if bytes(again.data) != self.common.file_data():
             raise FormatError('Verification after write failed')
-        for isl, blob in island_bytes:
-            dst = os.path.join(target, 'G00', os.path.basename(isl.path))
+        for area, name, blob, d, lay in island_bytes:
+            dst = os.path.join(target, 'G00', name)
             tmpf = dst + '.tmp'
             with open(tmpf, 'wb') as f:
                 f.write(blob)
             os.replace(tmpf, dst)
             with open(dst, 'rb') as f:
-                isl.validate(f.read())
+                if f.read() != blob:
+                    raise FormatError('Verification after write failed')
+            if in_place and area in self.islands and d is not self.islands[area].d:
+                self.islands[area].d[:] = d
         if player_bytes is not None:
             self.world.write(player_bytes, pw.World.find(target).dir)
         return target, backup

@@ -1,10 +1,13 @@
 import datetime
+from types import SimpleNamespace
+
 from PySide6.QtCore import QTimer, QAbstractTableModel, QModelIndex, QRectF, QSize, Qt, QItemSelectionModel
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPen, QPixmap
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QListView,
-                               QListWidget, QListWidgetItem, QSlider, QSpinBox, QStyle, QStyledItemDelegate, QTableView,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QListView,
+                               QListWidget, QListWidgetItem, QScrollArea, QSlider, QSpinBox, QStyle, QStyledItemDelegate,
+                               QTableView, QVBoxLayout, QWidget)
 
+import pokopia_extras as px
 import pokopia_save as ps
 from gui import i18n, theme as T
 from gui import widgets as W
@@ -14,7 +17,9 @@ from gui.tiles import IconTile, paint_tag
 
 COLS = ['Pokémon', 'Friendship', 'Thank points', 'Gift level', 'Home', 'First met']
 KEYS = [lambda v: i18n.sort_key(v['name']), lambda v: v['friendship'], lambda v: v['thank_points'],
-        lambda v: v['present_level'], lambda v: v['home_area_name'] or '~', lambda v: v['met'] or datetime.datetime.min]
+        lambda v: v['present_level'], lambda v: '' if v['missing'] else v['home_area_name'] or '~',
+        lambda v: v['met'] or datetime.datetime.min]
+MAX_OUT = 50        # residents the game brings out at once on a fully grown island
 
 
 class ResidentModel(QAbstractTableModel):
@@ -62,14 +67,18 @@ class ResidentModel(QAbstractTableModel):
             if col == 3:
                 return str(v['present_level']) + ('  🎁' if v['waiting_present'] else '')
             if col == 4:
-                return i18n.tr(v['home_area_name'] or 'No home yet')
+                return i18n.tr('Missing' if v['missing'] else v['home_area_name'] or 'No home yet')
             if col == 5:
                 return i18n.tr(v['met'].strftime('%d %b %Y') if v['met'] else 'From the start')
         if role == Qt.ForegroundRole:
+            if col == 4 and v['missing']:
+                return T.c('danger')
             if (col == 4 and not v['home_area_name']) or (col == 5 and not v['met']):
                 return T.c('muted')
         if role == Qt.ToolTipRole and col == 0 and ps.villager_tag(v['index']):
             return i18n.tr(ps.TAG_LONG[ps.villager_tag(v['index'])] + ' Pokémon')
+        if role == Qt.ToolTipRole and col == 4 and v['missing']:
+            return i18n.tr('Not on any island in the game: choose a home to bring them back')
         if role == Qt.ToolTipRole and col == 3 and v['waiting_present']:
             return i18n.tr('A gift is waiting')
         return None
@@ -171,6 +180,75 @@ class AccessoryPicker(Dialog):
         self.accept()
 
 
+class HomePicker(Dialog):
+    """Choose an empty habitat for a resident, on any island. After exec: .choice = (area, pokopia_island.Habitat)."""
+
+    def __init__(self, app, index, missing):
+        c, name = app.save.common, ps.name_of(ps.VILLAGER_NAMES, index, 'Resident')
+        super().__init__(app, f'A home for {name}', 560, 560)
+        self.choice, self.index, self.places, self.living = None, index, {}, {}
+        t, uid, home = px.home_of(c, index)
+        for area in app.save.stage_files():
+            here = app.save.island_peek(area)
+            free = px.empty_habitats(c, area, here[1], keep=index if missing else None) if here else []
+            if free:
+                self.places[area] = sorted(free, key=lambda h: (i18n.sort_key(h.name), h.home))
+                self.living[area] = sum(px.home_of(c, i)[2] == area for i in c.villagers())
+        self.own = (home, uid) if t == px.HOME_HABITAT else None
+        self.lay.addWidget(W.label(f'A home for {name}', 'h2'))
+        self.island = QComboBox()
+        for area in self.places:
+            self.island.addItem(ps.name_of(ps.AREA_NAMES, area, 'Area'), area)
+        self.q = W.SearchField('Filter by name')
+        self.q.textChanged.connect(self.filter)
+        self.lay.addLayout(W.hbox(self.island, self.q))
+        self.list = QListWidget()
+        self.list.setIconSize(QSize(20, 20))
+        self.list.itemActivated.connect(lambda _it: self.ok())
+        self.list.itemSelectionChanged.connect(lambda: self.b_ok.setEnabled(bool(self.list.selectedItems())))
+        self.lay.addWidget(self.list, 1)
+        self.note = W.bullets([''], 'small')
+        self.lay.addWidget(self.note)
+        self.b_ok = W.button('Move in', T.G['home'], self.ok, accent=True)
+        self.lay.addLayout(W.hbox(None, W.button('Cancel', slot=self.reject), self.b_ok))
+        self.island.currentIndexChanged.connect(self.show_island)
+        if home in self.places:
+            self.island.setCurrentIndex(self.island.findData(home))
+        self.show_island()
+
+    def show_island(self, *_):
+        area = self.island.currentData()
+        self.list.clear()
+        for h in self.places.get(area, ()):
+            x, y, z = h.home
+            it = QListWidgetItem(T.glyph_icon(T.G['home'], 'gold', 20),
+                                 '  ·  '.join([h.name, f'X {x}  Y {y}  Z {z}'] + ['Their home'] * (self.own == (area, h.uid))))
+            it.setData(Qt.UserRole, h)
+            it.setData(Qt.UserRole + 1, i18n.hay(h.name))
+            self.list.addItem(it)
+        n = self.living.get(area, 0)
+        lines = ['Finished habitats nobody lives in'] if self.places else ['No empty habitat: make one on the Island Map']
+        if n:
+            lines.append(f'Residents living here: {n}')
+        if n >= MAX_OUT:
+            lines.append(f'Only {MAX_OUT} are out at a time: it can take a while to meet them')
+        self.note.setText(W.bullet_text(lines))
+        self.filter(self.q.text())
+        self.b_ok.setEnabled(False)
+
+    def filter(self, text):
+        t = text.strip().lower()
+        for i in range(self.list.count()):
+            it = self.list.item(i)
+            it.setHidden(bool(t) and t not in it.data(Qt.UserRole + 1))
+
+    def ok(self):
+        it = next(iter(self.list.selectedItems()), None)
+        if it and not it.isHidden():
+            self.choice = self.island.currentData(), it.data(Qt.UserRole)
+            self.accept()
+
+
 class ResidentsPage(Page):
     title, nav, glyph = 'Residents', 'Residents', T.G['people']
     subtitle = 'Friendship, conversations and homes of the Pokémon living with you'
@@ -219,9 +297,20 @@ class ResidentsPage(Page):
         tv.doubleClicked.connect(lambda *_: self.goto_map())
         left.body.addWidget(tv, 1)
         lay.addWidget(left, 1)
-        # detail panel
-        d = W.Card(padding=18)
-        d.setFixedWidth(340)
+        # detail panel: scrolls when the window is too low for all of it, the buttons stay in sight
+        card = W.Card(padding=18)
+        card.setFixedWidth(352)
+        sa = QScrollArea()
+        sa.setWidgetResizable(True)
+        sa.setFrameShape(QFrame.NoFrame)
+        sa.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        inner = QWidget()
+        inner.setObjectName('PageInner')
+        d = SimpleNamespace(body=QVBoxLayout(inner))
+        d.body.setContentsMargins(0, 0, 12, 0)
+        d.body.setSpacing(10)
+        sa.setWidget(inner)
+        card.body.addWidget(sa, 1)
         self.portrait = QLabel()
         self.portrait.setAlignment(Qt.AlignCenter)
         d.body.addWidget(self.portrait, 0, Qt.AlignHCenter)
@@ -294,10 +383,12 @@ class ResidentsPage(Page):
         g.setColumnStretch(1, 1)
         d.body.addLayout(g)
         d.body.addStretch(1)
+        self.home_btn = W.button('Choose a home…', T.G['home'], self.choose_home)
         self.map_btn = W.button('Show home on map', T.G['map'], self.goto_map)
-        d.body.addWidget(self.map_btn)
-        lay.addWidget(d)
-        self.detail = d
+        card.body.addWidget(self.home_btn)
+        card.body.addWidget(self.map_btn)
+        lay.addWidget(card)
+        self.detail = card
 
     def focus_search(self):
         self.q.setFocus()
@@ -310,6 +401,7 @@ class ResidentsPage(Page):
         for n in st:
             self.island.addItem(ps.name_of(ps.AREA_NAMES, n, 'Area'), n)
         self.island.addItem('No home yet', -1)
+        self.island.addItem('Missing from the game', -2)
         self.island.blockSignals(False)
 
     def refresh(self):
@@ -322,14 +414,17 @@ class ResidentsPage(Page):
         keep = set(self.selected())
         q = self.q.text().strip().lower()
         isl = self.island.currentData()
-        rows = []
+        rows, missing = [], self.app.save.missing()
         for i in c.villagers():
             v = c.get_villager(i)
+            v['missing'] = i in missing
             if q and q not in i18n.hay(v['name']):
                 continue
             if isl == -1 and v['home_type']:
                 continue
-            if isl not in (None, -1) and not (v['home_type'] and v['home_area'] == isl):
+            if isl == -2 and not v['missing']:
+                continue
+            if isl not in (None, -1, -2) and not (v['home_type'] and v['home_area'] == isl):
                 continue
             rows.append(v)
         self.model.set_rows(rows)
@@ -357,6 +452,7 @@ class ResidentsPage(Page):
                 lbl.setText('')
             self.fr_val.setText('')
             self.map_btn.setEnabled(False)
+            self.home_btn.setEnabled(False)
             return
         v = c.get_villager(sel[0])
         self.portrait.setPixmap(self.app.assets.villager(v['index'], 132, circle=True))
@@ -373,7 +469,11 @@ class ResidentsPage(Page):
         self.info['Gift level'].setText(f'{v["present_level"]}' + ('   ·   a gift is waiting 🎁' if v['waiting_present'] else ''))
         self.info['First met'].setText(f'{v["met"]:%d %b %Y, %H:%M}' if v['met'] else 'With you from the start')
         self.info['Play time then'].setText(ps.fmt_playtime(v['met_playtime']) if v['met_playtime'] is not None else '-')
-        self.info['Home'].setText(v['home_area_name'] or 'No home yet')
+        gone = len(sel) == 1 and sel[0] in self.app.save.missing()
+        self.info['Home'].setText('Missing from the game' if gone else v['home_area_name'] or 'No home yet')
+        house = v['home_type'] not in (px.HOME_NONE, px.HOME_HABITAT)
+        self.home_btn.setEnabled(len(sel) == 1 and not house)
+        self.home_btn.setToolTip('Lives in a house: move them in the game' if house else '')
         self.info['Position'].setText('X {}   Y {}   Z {}'.format(*v['home_xyz']) if v['home_xyz'] else '-')
         ok = len(sel) == 1 and v['home_xyz'] and v['home_area'] in self.app.save.stage_files()
         self.map_btn.setEnabled(bool(ok))
@@ -476,6 +576,17 @@ class ResidentsPage(Page):
                 self.tv.selectRow(r)
                 self.tv.scrollTo(self.model.index(r, 0), QAbstractItemView.PositionAtCenter)
                 break
+
+    def choose_home(self):
+        sel = self.selected()
+        if len(sel) != 1 or not self.app.need():
+            return
+        i, missing = sel[0], sel[0] in self.app.save.missing()
+        dlg = HomePicker(self.app, i, missing)
+        if dlg.exec() and dlg.choice:
+            area, h = dlg.choice
+            self.app.do(f'Moved {ps.name_of(ps.VILLAGER_NAMES, i, "Resident")} into the {h.name}',
+                        lambda: px.move_resident(self.c, i, area, h, {}, missing))
 
     def goto_map(self):
         sel = self.selected()

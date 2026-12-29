@@ -2135,6 +2135,23 @@
   "Higher": "高く",
   "Kinds": "種類",
   "That blueprint is gone.": "その設計図はもうありません。",
-  "Nothing would be left": "何も残りません"
+  "Nothing would be left": "何も残りません",
+  "A home for {0}": "{0} の家",
+  "Residents living here: {0}": "ここに住む住民: {0}",
+  "Only {0} are out at a time: it can take a while to meet them": "一度に出てくるのは {0} 匹まで: 会えるまで時間がかかることがあります",
+  "Move in": "引っ越す",
+  "Choose a home…": "家を選ぶ…",
+  "Missing from the game": "ゲームにいません",
+  "Not on any island in the game: choose a home to bring them back": "ゲームのどの島にもいません: 家を選ぶと戻ってきます",
+  "Finished habitats nobody lives in": "完成していて誰も住んでいない生息地",
+  "No empty habitat: make one on the Island Map": "空いている生息地がありません: 島マップで作ってください",
+  "Lives in a house: move them in the game": "家に住んでいます: ゲームで動かしてください",
+  "Missing": "行方不明",
+  "Their home": "今の家",
+  "Brought {0} back to {1}": "{0} が {1} に戻りました",
+  "1.18.0: Choose a home": "1.18.0: 家を選ぶ",
+  "Residents: give anyone an empty habitat on any island · this also brings back residents missing from the game": "住民: どの島の空いている生息地にも住ませられます · ゲームからいなくなった住民も戻ってきます",
+  "1.18.0: Moves to other islands": "1.18.0: ほかの島への引っ越し",
+  "Residents moved to an island they had never been on show up there now · before, they vanished": "初めての島に引っ越した住民も、その島に現れるようになりました · 以前は消えていました"
  }
 }

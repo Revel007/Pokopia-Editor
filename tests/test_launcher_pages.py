@@ -144,7 +144,8 @@ class PageTests(unittest.TestCase):
         c = self.save.common
         i = c.villagers()[0]
         home = types.SimpleNamespace(uid=138, name='park bench', home=(5, 33, 6))
-        self.save.islands[2] = types.SimpleNamespace(edited=False, habitats=[home])
+        home.finished = True
+        self.save.island_peek = lambda area: (frozenset(), [home]) if area == 2 else None
         px.set_home(c, i, 2, home.uid, home.home)
         self.assertIn(f'Moved {ps.name_of(ps.VILLAGER_NAMES, i, "Resident")} into the park bench', self.save.pending_changes())
 

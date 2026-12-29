@@ -1072,7 +1072,7 @@ class MapWork:
         swapped = []
 
         def run():
-            swapped.append(px.move_resident(self.c, index, self.area, h, self.habitats_by_area()))
+            swapped.append(px.move_resident(self.c, index, self.area, h, self.habitats_by_area(), index in self.app.save.missing()))
         if self.app.do(f'Moved {name} into the {h.name}', run) and swapped and swapped[0] is not None:
             self.app.toast(f'{name} and {ps.name_of(ps.VILLAGER_NAMES, swapped[0], "the other resident")} swapped '
                            'homes (experimental: check them in game)', 'info')

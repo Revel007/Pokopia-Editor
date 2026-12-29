@@ -308,7 +308,8 @@ def homes_on(common, area):
 # Home record (CMNDAT 0x79824 + 21 * resident, own findings 2026-11-30 from real saves, where the game itself moves
 # residents to new habitats): u8 type (0 none, 1 a habitat, 3 something else), u16 habitat uid (101 + habitat row on
 # that island, 0 = waiting for one), u8 island, u8 u8 state, i16 x y z (a spot inside the habitat), u8 island again,
-# u8, f32 timer (-1 when idle), u16, u8 1 = has a home. Moving residents is untested in game.
+# u8, f32 timer (-1 when idle, 0, or counting), u16, u8 1 = has a home. The island has its own list of who is there, and
+# the game brings out only those on it: SaveFolder.write adds whoever got a habitat there (works in game, 2026-12-28).
 HOME_NONE, HOME_HABITAT, HOME_HOUSE = 0, 1, 3
 
 
@@ -327,6 +328,11 @@ def occupant(common, area, uid, skip=None):
     return None
 
 
+def empty_habitats(common, area, habitats, keep=None):
+    """The finished habitats of an island where nobody lives; keep: a resident whose own one counts as empty."""
+    return [h for h in habitats if h.finished and occupant(common, area, h.uid, skip=keep) is None]
+
+
 def housemates(common, area, rows):
     """Names of the residents living in a house on island `area` (rows: its rows in the building list, a house's ID)."""
     return [ps.name_of(ps.VILLAGER_NAMES, i, 'A resident') for i in common.villagers()
@@ -343,6 +349,7 @@ def set_home(common, i, area, uid, xyz):
         raise ValueError(f'{ps.name_of(ps.VILLAGER_NAMES, i, "This resident")} does not live in a habitat; '
                          'move them in the game')
     x, y, z = xyz
+    before = d[h:h + ps.HOME_SIZE]
     d[h] = HOME_HABITAT
     struct.pack_into('<H', d, h + 1, uid)
     d[h + 3] = area
@@ -351,16 +358,19 @@ def set_home(common, i, area, uid, xyz):
     d[h + 12] = area
     struct.pack_into('<f', d, h + 14, -1.0)
     d[h + 20] = 1
+    if d[h:h + ps.HOME_SIZE] == before:
+        struct.pack_into('<f', d, h + 14, 0.0)      # the same home for a missing resident: still an edit to save
 
 
-def move_resident(common, i, area, habitat, habitats_by_area):
+def move_resident(common, i, area, habitat, habitats_by_area, missing=False):
     """Move resident i into `habitat` (pokopia_island.Habitat) on island `area`. If someone already lives there and
     resident i has a habitat of its own, the two swap homes. Returns the index of the resident who swapped, or None.
-    habitats_by_area: {area: {uid: Habitat}} for the islands that are loaded (to find a swap partner's new spot)."""
-    if habitat.home == (0, 0, 0):
+    habitats_by_area: {area: {uid: Habitat}} for the islands that are loaded (to find a swap partner's new spot).
+    missing: the game does not bring them out (SaveFolder.missing), so their own home is a choice too."""
+    if not habitat.finished:
         raise ValueError('This habitat is not complete, so nobody can live in it yet')
     t, uid, old_area = home_of(common, i)
-    if (t, uid, old_area) == (HOME_HABITAT, habitat.uid, area):
+    if (t, uid, old_area) == (HOME_HABITAT, habitat.uid, area) and not missing:
         raise ValueError('Already lives here')
     other = occupant(common, area, habitat.uid, skip=i)
     swap = None

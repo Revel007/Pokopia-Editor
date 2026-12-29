@@ -24,6 +24,11 @@ two: the game rewrites only the island it saves.
             kept. Links do not matter: the game makes them again when it loads.
 - 0x1207723 handle table, 0xC8000 x u32: (record index << 12) | chunk index (chunk 0 for free handles).
 - 0x4C0640  habitats, 924 x 26 bytes: i16 min xyz, max xyz, home xyz, u32 habitat type, 4 bytes. Habitat uid = 101 + row.
+- 0x05AC34  who is on this island, 1050 x 261 bytes by resident number: u16 what they do, u8 the same for their last task,
+            u8 1 = on this island (own findings, 2026-12-28: the game's loader at main+0x1CAD60 in 2.0.x only brings out
+            residents with that byte whose home, in CMNDAT, is this island too). A newcomer has 1, 1, 1 and zeros.
+- 0x0A07D4  where they stand, 1050 x 26 bytes: f32 x y z 1.0 (a block is 100 wide, x and z start at -102400), f32 turn,
+            u16 resident number - 4, u8 100, u8 1 male / 2 female / 3 neither, u8 1, u8 flags (5 for a newcomer).
 - 0x23FFEDC voxel grid, one 32 x 128 x 32 block of 3-byte cells per slot, index (y * 1024 + z * 32 + x).
             cell = block id (11 bits) | flags << 11. 0 = air, 1 = bedrock (y = 0), 0x7FF = space taken by a placed object.
             Flag 0x200 marks cells the player placed. Liquids keep their fill level (0x1F = full) in the low flag bits.
@@ -55,18 +60,20 @@ HABITAT_SIZE = 26
 class Layout:
     """Where things are in the island file of one game version."""
 
-    def __init__(self, game, version, chunk_map, habitats):
+    def __init__(self, game, version, chunk_map, habitats, present, stand):
         self.game, self.version = game, version
         self.chunk_map, self.habitats = chunk_map, habitats
+        self.present, self.stand = present, stand
         self.part_count = chunk_map + 0x2004
         self.part_pool = self.part_count + 4
         self.points = self.part_pool + PART_CAP * 16
 
 
-V201 = Layout('2.0.x', 0x0300018B, chunk_map=0x58571B, habitats=0x4C0640)
-V300 = Layout('3.0.0', 0x0300025D, chunk_map=0x5907F2, habitats=0x4C90C5)
+V201 = Layout('2.0.x', 0x0300018B, chunk_map=0x58571B, habitats=0x4C0640, present=0x5AC34, stand=0xA07D4)
+V300 = Layout('3.0.0', 0x0300025D, chunk_map=0x5907F2, habitats=0x4C90C5, present=0x5B468, stand=0xA1008)
 LAYOUTS = {lay.version: lay for lay in (V201, V300)}
 HABITAT_CAP = 924
+PRESENT_SIZE, STAND_SIZE = 261, 26      # one row per resident (ps.VIL_COUNT) in each of the two tables
 GRID = 0x23FFEDC
 CHUNK_BYTES = 0x20000 * 3
 PLANE = 1024 * 3
@@ -364,6 +371,65 @@ class Habitat:
     def name(self):
         return ps.name_of(ps.HABITAT_NAMES, self.type, 'Habitat')
 
+    @property
+    def finished(self):
+        """Somebody can live here."""
+        return self.home != (0, 0, 0)
+
+
+def read_habitats(d, lay):
+    """Every habitat in an island's data."""
+    out = []
+    for row in range(HABITAT_CAP):
+        o = lay.habitats + row * HABITAT_SIZE
+        v = struct.unpack_from('<9h', d, o)
+        t = struct.unpack_from('<I', d, o + 18)[0]
+        if not t:
+            continue
+        if not (0 <= v[0] <= v[3] < 2048 and 0 <= v[1] <= v[4] < 128 and 0 <= v[2] <= v[5] < 2048 and t < 4096):
+            break
+        h = Habitat()
+        h.uid, h.row, h.min, h.max, h.home, h.type = 101 + row, row, v[0:3], v[3:6], v[6:9], t
+        h.tail = bytes(d[o + 22:o + 26])
+        out.append(h)
+    return out
+
+
+# ---------------------------------------------------------------- the island's own list of residents
+_SEX = None
+
+
+def residents_on(d, lay):
+    """Numbers of the residents an island's data lists. The game brings nobody out who is not on their island's list."""
+    return frozenset(i for i in range(ps.VIL_COUNT) if d[lay.present + i * PRESENT_SIZE + 3])
+
+
+def resident_rows(d, lay, i, spot):
+    """[(offset, bytes)] that put resident i on an island's list, standing on the block at spot (x, y, z)."""
+    global _SEX
+    if _SEX is None:
+        with open(os.path.join(DATA, 'catalog_sex.bin'), 'rb') as f:       # tools/extract_names.py
+            _SEX = f.read()
+    x, y, z = spot
+    stand = struct.pack('<5fHBBBB', x * 100 - 102400 + 50, y * 100, z * 100 - 102400 + 50, 1.0, 0.0, i - 4, 100, _SEX[i] or 3, 1, 5)
+    return [(lay.present + i * PRESENT_SIZE, b'\1\0\1\1' + bytes(PRESENT_SIZE - 4)), (lay.stand + i * STAND_SIZE, stand)]
+
+
+def peek(path):
+    """(data, Layout) of an island file, but only the start of the data: enough for the residents and the habitats, and
+    much quicker than opening the island."""
+    with open(path, 'rb') as f:
+        blob = f.read()
+    lay = layout_of(blob)
+    need = lay.habitats + HABITAT_CAP * HABITAT_SIZE
+    try:
+        d = zlib.decompressobj().decompress(blob[HEADER:], need) if struct.unpack_from('<I', blob, 0)[0] == ps.MAGIC else b''
+    except zlib.error as e:
+        raise ps.FormatError(f'zlib error: {e}')
+    if len(d) < need:
+        raise ps.FormatError('Island file too small')
+    return d, lay
+
 
 class Zone:
     """A connected group of chunks: the island itself, the Pokémon Center interior, a Dream Island, a small plot."""
@@ -377,6 +443,24 @@ BEACH = ('palm', 'seashore', 'seashell', 'sea glass', 'seaweed', 'yellow tall gr
 MOUNTAIN = ('red tall grass', 'pointy tree', 'mountain flowers', 'fern', 'cave mushroom')
 SKY = ('skyland', 'iron pipe', 'pink tall grass', 'blue-green', 'robust flowers', 'fire hydrant')
 PC_ITEMS = ('Pokémon Center counter', 'healing machine', 'Pokémon Center counter')
+
+
+def encode(original, d):
+    """An island file with the data d: the header of the original, packed again."""
+    comp = zlib.compress(bytes(d), COMPRESS_LEVEL)
+    length = HEADER + len(comp)
+    out = bytearray(max(length, len(original)))
+    out[:HEADER] = original[:HEADER]
+    out[HEADER:length] = comp
+    struct.pack_into('<I', out, 0x10, length)
+    return bytes(out)
+
+
+def check(blob, d, lay, name):
+    """Raise an error unless the island file holds exactly the data d."""
+    length = struct.unpack_from('<I', blob, 0x10)[0]
+    if struct.unpack_from('<II', blob, 0) != (ps.MAGIC, lay.version) or zlib.decompress(blob[HEADER:length]) != d:
+        raise ps.FormatError(f'Re-encoded {name} failed validation, nothing written')
 
 
 def layout_of(blob):
@@ -792,20 +876,7 @@ class Island:
 
     # ------------------------------------------------------------------ habitats & zones
     def _read_habitats(self):
-        d, out = self.d, []
-        for row in range(HABITAT_CAP):
-            o = self.L.habitats + row * HABITAT_SIZE
-            v = struct.unpack_from('<9h', d, o)
-            t = struct.unpack_from('<I', d, o + 18)[0]
-            if not t:
-                continue
-            if not (0 <= v[0] <= v[3] < 2048 and 0 <= v[1] <= v[4] < 128 and 0 <= v[2] <= v[5] < 2048 and t < 4096):
-                break
-            h = Habitat()
-            h.uid, h.row, h.min, h.max, h.home, h.type = 101 + row, row, v[0:3], v[3:6], v[6:9], t
-            h.tail = bytes(d[o + 22:o + 26])
-            out.append(h)
-        self.habitats = out
+        self.habitats = read_habitats(self.d, self.L)
 
     def _make_zones(self):
         todo, groups = {(i & 63, i >> 6) for i, _ in self.alloc}, []
@@ -1024,6 +1095,8 @@ class Island:
         if raw[a:b] != self.d[a:b]:
             raise EditError('That layout is from a different island: its shape does not match this one.')
         d, mv, n = self.d, memoryview(raw), 0
+        # who is here now stays, also when the layout is from before they came
+        stay = {i: struct.unpack_from('<3f', d, self.L.stand + i * STAND_SIZE) for i in residents_on(d, self.L)}
         for ofs in range(0, len(d), PLANE):
             new = mv[ofs:ofs + PLANE]
             if d[ofs:ofs + PLANE] != new:
@@ -1033,6 +1106,10 @@ class Island:
                 d[ofs:ofs + len(new)] = new
                 self._mark_range(ofs, len(new))
                 n += len(new)
+        for i in stay.keys() - residents_on(d, self.L):
+            x, y, z = stay[i]
+            for ofs, new in resident_rows(d, self.L, i, (int((x + 102400) // 100), int(y // 100), int((z + 102400) // 100))):
+                self._put(ofs, new)
         return n
 
     def summary(self):
@@ -1041,23 +1118,16 @@ class Island:
 
     # ------------------------------------------------------------------ writing
     def to_bytes(self):
-        if not self.edited:
-            return self.original
-        comp = zlib.compress(bytes(self.d), COMPRESS_LEVEL)
-        length = HEADER + len(comp)
-        out = bytearray(max(length, len(self.original)))
-        out[:HEADER] = self.original[:HEADER]
-        out[HEADER:length] = comp
-        struct.pack_into('<I', out, 0x10, length)
-        return bytes(out)
+        return encode(self.original, self.d) if self.edited else self.original
 
-    def validate(self, blob):
+    def refuse_lost(self):
         if self._lost():
             raise ps.FormatError(f'{self.name} has objects in a part of the island that does not exist, which crashes '
                                  'the game. Nothing written')
-        length = struct.unpack_from('<I', blob, 0x10)[0]
-        if struct.unpack_from('<II', blob, 0) != (ps.MAGIC, self.L.version) or zlib.decompress(blob[HEADER:length]) != self.d:
-            raise ps.FormatError(f'Re-encoded {self.name} failed validation, nothing written')
+
+    def validate(self, blob):
+        self.refuse_lost()
+        check(blob, self.d, self.L, self.name)
 
     def written(self):
         """The file holds this state now: there is nothing left to save, and nothing to undo."""

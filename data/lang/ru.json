@@ -2157,6 +2157,23 @@
   "Higher": "Выше",
   "Kinds": "Виды",
   "That blueprint is gone.": "Этого чертежа больше нет.",
-  "Nothing would be left": "Ничего не останется"
+  "Nothing would be left": "Ничего не останется",
+  "A home for {0}": "Дом: {0}",
+  "Residents living here: {0}": "Жителей с домом здесь: {0}",
+  "Only {0} are out at a time: it can take a while to meet them": "Одновременно гуляют только {0}: встреча может занять время",
+  "Move in": "Вселить",
+  "Choose a home…": "Выбрать дом…",
+  "Missing from the game": "Нет в игре",
+  "Not on any island in the game: choose a home to bring them back": "В игре нет ни на одном острове: выберите дом, чтобы вернуть",
+  "Finished habitats nobody lives in": "Готовые места обитания, где никто не живёт",
+  "No empty habitat: make one on the Island Map": "Нет свободных мест обитания: создайте на карте острова",
+  "Lives in a house: move them in the game": "Живёт в доме: переселите в игре",
+  "Missing": "Нет в игре",
+  "Their home": "Нынешний дом",
+  "Brought {0} back to {1}": "{0} снова здесь: {1}",
+  "1.18.0: Choose a home": "1.18.0: Выбор дома",
+  "Residents: give anyone an empty habitat on any island · this also brings back residents missing from the game": "Жители: дайте любому свободное место обитания на любом острове · так вернутся и пропавшие из игры",
+  "1.18.0: Moves to other islands": "1.18.0: Переезд на другие острова",
+  "Residents moved to an island they had never been on show up there now · before, they vanished": "Жители, переехавшие на новый для них остров, теперь появляются там · раньше они пропадали"
  }
 }

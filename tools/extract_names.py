@@ -72,6 +72,8 @@ def main():
     fill('item.txt', [(i, by_id[i]) for i in range(1, last + 1)])
     dex = names(romfs, 'dex_names', 1024, 8)
     fill('villager.txt', [(i + 4, dex[u16(r, 18)]) for i, r in enumerate(table(romfs, 'pokemon', 1024, 48)) if u16(r, 18)])
+    with open(os.path.join(DATA, 'catalog_sex.bin'), 'wb') as f:      # 1 male, 2 female, 3 neither, by resident number
+        f.write(bytes(4) + bytes(r[38] for r in table(romfs, 'pokemon', 1024, 48)) + bytes(22))
     fill('reaction.txt', [(i, n) for i, n in enumerate(text_table(romfs, 'emote_names')) if i <= LAST_EMOTE])
     fill('photoop.txt', list(enumerate(text_table(romfs, 'photoop_names'))))
     fill('photoframe.txt', list(enumerate(text_table(romfs, 'frame_names'))))
