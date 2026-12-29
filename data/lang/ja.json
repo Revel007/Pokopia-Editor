@@ -2152,6 +2152,12 @@
   "1.18.0: Choose a home": "1.18.0: 家を選ぶ",
   "Residents: give anyone an empty habitat on any island · this also brings back residents missing from the game": "住民: どの島の空いている生息地にも住ませられます · ゲームからいなくなった住民も戻ってきます",
   "1.18.0: Moves to other islands": "1.18.0: ほかの島への引っ越し",
-  "Residents moved to an island they had never been on show up there now · before, they vanished": "初めての島に引っ越した住民も、その島に現れるようになりました · 以前は消えていました"
+  "Residents moved to an island they had never been on show up there now · before, they vanished": "初めての島に引っ越した住民も、その島に現れるようになりました · 以前は消えていました",
+  "1.18.1: Copies are solid": "1.18.1: コピーにも当たり判定",
+  "Copied house steps and other building parts are solid in the game again · Island > Repair fixes copies you already made": "コピーした家の段差などの建物の部品が、ゲームでまたすり抜けなくなりました · 作成済みのコピーは 島 > 修復 で直ります",
+  "1.18.1: Steps for houses": "1.18.1: 家の段差",
+  "Houses placed from Items get the step at their door · it needs a free spot in front of the door": "アイテムから置いた家のドアの前に段差が付きます · ドアの前に空きが必要です",
+  "1.18.1: Recompia launcher": "1.18.1: Recompia ランチャー",
+  "Its editor has Choose a home on the Residents page too": "ランチャーのエディターの住民ページでも家を選べます"
  }
 }

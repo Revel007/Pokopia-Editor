@@ -14,7 +14,9 @@ Own findings (2026-12-14, game code 2.0.1 and 3.0.0 main):
   uses electricity when +0xE is 3 and +8 is 2.
 - storage kind by machine type: main+0x773C80 (2.0.1), main+0x7FE6A0 (3.0.0), a switch in the code: STORAGE below.
 - building table (LINKDATA 51 / 55, 128 x 92): +0x32 u16 the finished building's variation, +0x40 kind, +0x45 room size
-  (three bytes), +0x54 the building number of the upper floor, +0x12 to +0x2B the parts of its room.
+  (three bytes), +0x54 the building number of the upper floor, +0x12 to +0x2B the parts of its room, +0x0C the variation of
+  the step at its door (0 = none). Where along the front the step stands is not in the table: STEP_AT, by the building's
+  width, is what every cottage, house and submarine in real islands shows (2026-12-29).
 - A room's layout depends on its size only: every building type had one single layout in 37 island files (dens, huts,
   cottages, houses and their upper floors, the Poke Ball house, the submarine). LAYOUT is that layout; the positions are
   inside the room's 32 x 12 x 32 cells, where every part fills 2 x 2 x 2 cells per block.
@@ -59,6 +61,7 @@ LAYOUT = {
 UPPER = {1: (0, 14, 11, 0, 6, 9), 2: (0, 4, 13, 0, 6, 0x809), 4: (9, 6, -12, 2, 4, 9), 5: (5, 6, -12, 2, 6, 0x809),
          6: (9, 6, -14, 2, 6, DOOR | 9), 7: (29, 6, -12, 2, 6, 0x809), 8: (2, 6, 11, 0, 6, 9), 12: (1, 6, 11, 1, 6, 9),
          13: (30, 6, -12, 3, 6, 9)}
+STEP_AT = {5: 2, 8: 3, 9: 5}
 WHEAT = 2640                 # the one crop without a record (550 plants of the other five all have one)
 CAP = 2509                   # the ceiling of a small room, when its row names none
 
@@ -112,6 +115,8 @@ def main():
         if not kind:
             continue
         j = dict(kind=kind, var=u16(r, 0x32), size=list(r[0x45:0x48]), upper=r[0x54] if r[0x54] < 128 else 0)
+        if u16(r, 0x0C) and j['var']:
+            j['step'] = [u16(r, 0x0C), STEP_AT[dims(j['var'])[0]]]
         if kind in (1, 9):
             cols = [u16(r, 0x10 + 2 * c) for c in range(14)]
             lay = UPPER if i in uppers else LAYOUT.get(tuple(j['size']))

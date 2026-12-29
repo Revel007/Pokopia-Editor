@@ -2144,6 +2144,12 @@
   "1.18.0: Choose a home": "1.18.0: Scegli una casa",
   "Residents: give anyone an empty habitat on any island · this also brings back residents missing from the game": "Residenti: dai a chiunque un habitat libero su qualsiasi isola · così tornano anche quelli assenti dal gioco",
   "1.18.0: Moves to other islands": "1.18.0: Traslochi su altre isole",
-  "Residents moved to an island they had never been on show up there now · before, they vanished": "I residenti spostati su un'isola nuova per loro ora ci compaiono · prima sparivano"
+  "Residents moved to an island they had never been on show up there now · before, they vanished": "I residenti spostati su un'isola nuova per loro ora ci compaiono · prima sparivano",
+  "1.18.1: Copies are solid": "1.18.1: Le copie sono solide",
+  "Copied house steps and other building parts are solid in the game again · Island > Repair fixes copies you already made": "I gradini delle case e altre parti di edifici copiati sono di nuovo solidi nel gioco · Isola > Ripara sistema le copie già fatte",
+  "1.18.1: Steps for houses": "1.18.1: Gradini per le case",
+  "Houses placed from Items get the step at their door · it needs a free spot in front of the door": "Le case messe da Oggetti hanno il gradino alla porta · serve spazio libero davanti",
+  "1.18.1: Recompia launcher": "1.18.1: Launcher di Recompia",
+  "Its editor has Choose a home on the Residents page too": "Anche il suo editor ha Scegli una casa nella pagina Residenti"
  }
 }

@@ -15,6 +15,8 @@ Updated 2026-12-23 (for 1.15.0).
 - **Placed beds, chairs, lights: gimmick flag.** Extra bit 28 (0x10000000) is set by the game when it registers the
   object's gimmick (main+0x774F80). Beds placed by the editor sleep fine without it (test_300_D), but other
   gimmicks may need it: check if a problem shows up.
+- **Moving a house leaves its step behind** unless both are selected (also when turning or removing it); a copy of the
+  house alone has none. New houses get one since 1.18.1 (`pokopia_records.step_at`).
 - **Glass windows don't connect** when placed next to each other (issue 15): the game joins them when it places
   them; the editor does not.
 - **Too many of some items crash the game on load** (issue 15, for example the Wireless Power Transmitter Switch).

@@ -176,6 +176,16 @@ def row_building(var):
     return n if b and b['kind'] != MACHINES else 0
 
 
+def step_at(var, x, y, z, d):
+    """(variation, x, y, z, direction) of the step the game puts at the door of a house standing there, or None."""
+    import pokopia_island as pi
+    step = (building(kind_of(var)[4]) or {}).get('step')
+    if not step:
+        return None
+    wx, wz = pi.local_to_world(x, z, d, step[1], -1)
+    return step[0], wx, y, wz, d
+
+
 def room_at(row):
     """(x, y, z) a house's room is measured from."""
     col, level = divmod(row - 1, 10)

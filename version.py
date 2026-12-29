@@ -3,10 +3,13 @@
 Bump this before building a release; the GitHub release tag should be v<VERSION>.
 Rewrite WHATS_NEW for each release: it is shown once, the first time that version is opened.
 WHATS_NEW_PAGE is the page its button opens (None for no button)."""
-VERSION = (1, 18, 0)
+VERSION = (1, 18, 1)
 VERSION_STR = '.'.join(map(str, VERSION))
 
 WHATS_NEW = [
+    ('1.18.1: Copies are solid', 'Copied house steps and other building parts are solid in the game again · Island > Repair fixes copies you already made'),
+    ('1.18.1: Steps for houses', 'Houses placed from Items get the step at their door · it needs a free spot in front of the door'),
+    ('1.18.1: Recompia launcher', 'Its editor has Choose a home on the Residents page too'),
     ('1.18.0: Choose a home', 'Residents: give anyone an empty habitat on any island · this also brings back residents missing from the game'),
     ('1.18.0: Moves to other islands', 'Residents moved to an island they had never been on show up there now · before, they vanished'),
     ('1.17.0: Habitats that count', 'Habitats you make or paste on the Island Map now count in the game too: walk up to them once · '

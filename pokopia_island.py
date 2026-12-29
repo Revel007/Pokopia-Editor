@@ -1707,6 +1707,11 @@ class Island:
                 return 'Another object is in the way.'
         return None
 
+    def no_place(self, var, x, y, z, d):
+        """None if a new object can go there, else a reason: a house needs room for the step at its door too."""
+        step = pr.step_at(var, x, y, z, d)
+        return self.blocked(var, x, y, z, d) or (self.blocked(*step) if step else None)
+
     def ground_y(self, var, x, z, d):
         """Height an object would stand at: one above the highest ground under its footprint."""
         _, w, h, dp = part_size(var)
@@ -1798,10 +1803,11 @@ class Island:
         else from `like` (an existing object of the same kind, found automatically if not given); its flags too when
         `exact` (duplicates). `tpl` gives the object's own cells {(u, v, t): cell} (copies from another island).
         `paint` (part 1, 2, 3; 0 = the item's own colour) replaces the paint that state would bring. `on`: lit, running
-        or with a meal on it, which some pieces of a habitat have to be. Returns the handle."""
+        or with a meal on it, which some pieces of a habitat have to be. A new house gets the step at its door, as in the
+        game; a copy (`state`) comes without. Returns the handle."""
         if var <= 0 or var >= 4096:
             raise EditError('Unknown object.')
-        why = self.blocked(var, x, y, z, d)
+        why = self.blocked(var, x, y, z, d) if state is not None else self.no_place(var, x, y, z, d)
         if why:
             raise EditError(why)
         n = self.count()
@@ -1835,6 +1841,9 @@ class Island:
             self.records.add(self.by_handle[h])
             if on:
                 self.records.serve(self.by_handle[h])
+            step = pr.step_at(var, x, y, z, d) if state is None else None
+            if step:
+                self.add_object(*step)
         except EditError:
             self._take_back(mark)
             raise

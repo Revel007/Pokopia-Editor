@@ -5,6 +5,7 @@
 import os
 import unittest
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import pokopia_blueprint as pbp
 import pokopia_island as pi
@@ -12,7 +13,7 @@ import pokopia_records as pr
 from gui.maprender import walk_kind
 from tests.test_launcher_map import made_island
 
-STEP, DOOR, CURTAIN, PLATTER, RUG = 93, 553, 3212, 575, 1206
+STEP, SMALL_STEP, DOOR, CURTAIN, PLATTER, RUG = 93, 91, 553, 3212, 575, 1206
 SOLID, LOOSE = 6, 4
 
 
@@ -69,6 +70,30 @@ class Collision(unittest.TestCase):
                                                 (PLATTER, LOOSE, 2))):
             for o in self.copies(self.put(var, kind, flags, dx=2 * i)):
                 self.assertEqual((o.kind, o.flags), (kind, flags), (var, flags))
+
+    def test_a_new_house_has_its_step(self):
+        x, y, z = self.at
+        spots = {357: (SMALL_STEP, ((2, 1), (1, -2), (-2, -1), (-1, 2))),         # cottage, facing south, east, north, west
+                 1214: (STEP, ((3, 1), (1, -3), (-3, -1), (-1, 3)))}              # imperial house; all as in real islands
+        room = patch.object(pr.Records, '_build_room')          # the made-up island has no space for rooms
+        room.start()
+        self.addCleanup(room.stop)
+        for var, (step, places) in spots.items():
+            for d, (dx, dz) in enumerate(places):
+                h = self.isl.add_object(var, x + 12, y, z + 12, d)
+                got = [(o.var, o.x, o.y, o.z, o.dir, o.kind) for o in self.isl.objects if o.var in pi.HOUSE_STEPS]
+                self.assertEqual(got, [(step, x + 12 + dx, y, z + 12 + dz, d, SOLID)], (var, d))
+                self.isl.rollback()
+                self.assertNotIn(h, self.isl.by_handle)
+
+    def test_a_house_needs_room_for_its_step(self):
+        x, y, z = self.at
+        self.isl.add_object(RUG, x + 15, y, z + 13, 0)
+        self.isl.commit('rug')
+        self.assertIsNone(self.isl.blocked(1214, x + 12, y, z + 12, 0))
+        self.assertIn('overlap', self.isl.no_place(1214, x + 12, y, z + 12, 0))
+        with self.assertRaises(pi.EditError):
+            self.isl.add_object(1214, x + 12, y, z + 12, 0)
 
     def test_a_new_door_is_closed(self):
         self.put(DOOR, LOOSE, 129)

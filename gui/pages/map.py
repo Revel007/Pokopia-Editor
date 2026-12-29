@@ -4068,7 +4068,7 @@ class MapPage(mw.MapWork, Page):
                 var, x, y, z, _, _ = self.ghost
                 isl = self.view_data.isl
                 y = self.stand_y(var, x, z, self.place_dir) or 0
-                self.ghost = (var, x, y, z, self.place_dir, isl.blocked(var, x, y, z, self.place_dir) is None)
+                self.ghost = (var, x, y, z, self.place_dir, isl.no_place(var, x, y, z, self.place_dir) is None)
                 self.overlay.update()
             self.update_item_panel()
             return True

@@ -2150,6 +2150,12 @@
   "1.18.0: Choose a home": "1.18.0：選擇住處",
   "Residents: give anyone an empty habitat on any island · this also brings back residents missing from the game": "居民：可為任何居民選擇任意島上的空棲息地 · 從遊戲中消失的居民也會因此回來",
   "1.18.0: Moves to other islands": "1.18.0：搬到其他島",
-  "Residents moved to an island they had never been on show up there now · before, they vanished": "搬到從未去過的島的居民現在會出現在那裡 · 以前會消失"
+  "Residents moved to an island they had never been on show up there now · before, they vanished": "搬到從未去過的島的居民現在會出現在那裡 · 以前會消失",
+  "1.18.1: Copies are solid": "1.18.1：複製品有碰撞",
+  "Copied house steps and other building parts are solid in the game again · Island > Repair fixes copies you already made": "複製的房屋台階和其他建築部件在遊戲中不再能穿過 · 島嶼 > 修復 可修好已有的複製品",
+  "1.18.1: Steps for houses": "1.18.1：房屋的台階",
+  "Houses placed from Items get the step at their door · it needs a free spot in front of the door": "從物品放置的房屋門前會有台階 · 門前需要留出空位",
+  "1.18.1: Recompia launcher": "1.18.1：Recompia 啟動器",
+  "Its editor has Choose a home on the Residents page too": "啟動器中的編輯器也能在居民頁面選擇住處"
  }
 }

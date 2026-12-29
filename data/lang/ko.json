@@ -2144,6 +2144,12 @@
   "1.18.0: Choose a home": "1.18.0: 집 고르기",
   "Residents: give anyone an empty habitat on any island · this also brings back residents missing from the game": "주민: 어느 섬이든 빈 서식지에 살게 할 수 있습니다 · 게임에서 사라진 주민도 돌아옵니다",
   "1.18.0: Moves to other islands": "1.18.0: 다른 섬으로 이사",
-  "Residents moved to an island they had never been on show up there now · before, they vanished": "처음 가는 섬으로 옮긴 주민도 이제 그곳에 나타납니다 · 전에는 사라졌습니다"
+  "Residents moved to an island they had never been on show up there now · before, they vanished": "처음 가는 섬으로 옮긴 주민도 이제 그곳에 나타납니다 · 전에는 사라졌습니다",
+  "1.18.1: Copies are solid": "1.18.1: 복사본도 단단하게",
+  "Copied house steps and other building parts are solid in the game again · Island > Repair fixes copies you already made": "복사한 집의 디딤돌과 다른 건물 부품을 게임에서 더 이상 통과하지 않습니다 · 이미 만든 복사본은 섬 > 수리로 고칠 수 있습니다",
+  "1.18.1: Steps for houses": "1.18.1: 집의 디딤돌",
+  "Houses placed from Items get the step at their door · it needs a free spot in front of the door": "아이템에서 놓은 집의 문 앞에 디딤돌이 생깁니다 · 문 앞에 빈자리가 필요합니다",
+  "1.18.1: Recompia launcher": "1.18.1: Recompia 런처",
+  "Its editor has Choose a home on the Residents page too": "런처의 편집기에서도 주민 페이지에서 집을 고를 수 있습니다"
  }
 }

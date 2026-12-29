@@ -315,7 +315,7 @@ class MapWork:
             if ok:
                 tag = (f'{ps.item_name(item) if item else "Object"}  ·  Y {y}', '#ffffff')
             else:
-                tag = (isl.blocked(var, x, y, z, r) or 'Cannot place here', self.look['danger'])
+                tag = (isl.no_place(var, x, y, z, r) or 'Cannot place here', self.look['danger'])
         # brushes: blocks to put or remove, ground to paint or raise; on a wall, the blocks of its side
         fa = self.face_at
         if tool == 'paint' and fa is not None and (kind == 'face' or kind is None and self.face_mode(fa)):
@@ -1461,7 +1461,7 @@ class MapWork:
             if self.place_var is not None:
                 x, z, top = self.place_spot(hit)
                 y = self.place_y(self.place_var, hit, x, z, top)
-                ok = y is not None and isl.blocked(self.place_var, x, y, z, self.place_dir) is None
+                ok = y is not None and isl.no_place(self.place_var, x, y, z, self.place_dir) is None
                 self.ghost = (self.place_var, x, y or 0, z, self.place_dir, ok)
                 if d and d['kind'] == 'place':
                     self.place_here(x, z, y)
@@ -1774,9 +1774,9 @@ class MapWork:
             return
         d['done'].add((wx, wz))
         var, dr = self.place_var, self.place_dir
-        if y is None or isl.blocked(var, wx, y, wz, dr):
+        if y is None or isl.no_place(var, wx, y, wz, dr):
             if d['count'] == 0 and len(d['done']) == 1:
-                self.app.toast(f'Cannot place here: {isl.blocked(var, wx, y or 0, wz, dr) or "outside the island"}', 'err')
+                self.app.toast(f'Cannot place here: {isl.no_place(var, wx, y or 0, wz, dr) or "outside the island"}', 'err')
             return
         if self.place_copies:
             # numbered copies (trophies): one this island does not have yet
