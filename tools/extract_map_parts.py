@@ -12,8 +12,10 @@ first three bytes are width, height and depth. Nothing is downloaded.
 
 Solid (2026-12-11, game 2.0.1 main+0x1A57E0 builds a per-variation flag word; bits 11-12 are set when the shape has a
 collision: u16 +0x40 or u16 +0x44 in 1..1023, or byte +0x5D above 0). Placing an object copies bit 11 into bit 1 of the
-island record's kind (main+0x211DE0); an object without it has no collision. Matches 416 of 419 object types in real
-3.0.0 saves (the others are doors and walls whose state changed in play).
+island record's kind (main+0x211DE0); an object without it has no collision. Parts that are no item have a shape too: the
+step in front of a house, a quest's structures (left out until 2026-12-29, so copies of them were not solid). Matches all
+of the 257,000 closed objects in 44 real island files but plates and curtains, whose state changes in play, and what old
+versions of the editor placed wrong.
 """
 import os
 import struct
@@ -44,7 +46,7 @@ def main():
         item = u16(part[p], 6) if p < 4096 else 0
         sh = shape[u16(var[i], 0)] if u16(var[i], 0) < 4096 else bytes(100)
         s = sh[91]
-        if not item:
+        if not p:
             out += old[i * 8:i * 8 + 8]
             continue
         solid = 0 < u16(sh, 0x40) < 0x400 or 0 < u16(sh, 0x44) < 0x400 or 0 < sh[0x5D] < 0x80

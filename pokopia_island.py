@@ -12,6 +12,7 @@ two: the game rewrites only the island it saves.
             state    = kind (4 bits) | handle << 4 (20 bits) | flags << 24
                        kind bit 1 (2) = solid: the game copies it from the object's shape when it places one
                        (main+0x211DE0 in 2.0.1); without it the player walks through the object. Bits 2-3: 4 or 8.
+                       flags bit 0 (1) = an open door, gate, hatch or curtain: not solid until it is closed again.
             extra    = paint (9 bits) | part 2 colour (5 bits) << 9 | part 3 colour (5 bits) << 14 | other flags above.
                        The game reads them there (2.0.1 main+0x1AC730), and real saves agree (2026-12-21): an arched
                        barrier painted all over holds 0x18c06 = 6, 6, 6; a protruding wall 0x804 = 4, 4. (Up to 1.14.2
@@ -309,6 +310,8 @@ def solid(var):
 
 
 ON = 0x80                                # object flag: lit, running
+OPEN = 1                                 # object flag: an open door, gate, hatch or curtain (never solid)
+HOUSE_STEPS = (91, 93, 511)              # the step the game puts at the door of a cottage, a house, the submarine
 
 
 def loose(kind):
@@ -993,7 +996,6 @@ class Island:
     def commit(self, label):
         if not self._op:
             return False
-        self._fix_solid()
         self._fix_loose()
         self.repair()
         self._undo.append((label, self._op))
@@ -1004,20 +1006,21 @@ class Island:
 
     def repair(self):
         """Make machines, boxes and houses work that were moved or placed by versions up to 1.12.0 (pokopia_records),
-        and mend an object list that crashes the game. Returns how many objects; commit it after."""
+        make copies solid again and mend an object list that crashes the game. Returns how many objects; commit it after."""
         self._heal()
         if self._objs_dirty:
             self._read_objects()
-        n = self.records.repair()
+        n = self._fix_solid()
+        n += self.records.repair()
         if self._objs_dirty:
             self._read_objects()
         return n
 
     def needs_repair(self):
         """How many objects repair() would mend."""
-        return len(self._lost()) + sum(
-            1 for o, miss in self.records.broken()
-            if all(m in ('bit', 'building', 'wire', 'light') or self.records.room_left(m, o.var) for m in miss))
+        return len(self._lost()) + len({o.handle for o in self._hollow()} | {
+            o.handle for o, miss in self.records.broken()
+            if all(m in ('bit', 'building', 'wire', 'light') or self.records.room_left(m, o.var) for m in miss)})
 
     def _take_back(self, n):
         """Undo the newest changes of the edit being made, down to its first n."""
@@ -1750,24 +1753,25 @@ class Island:
                 raise EditError('The object list of this island is not in a shape the editor understands.')
             self._set_point(h, (self._point(h) & ~0xFFF) | self.alloc[0][0])
 
+    def _hollow(self):
+        """The editor's own objects the player walks through though the game would make them solid. Versions up to
+        1.10.3 placed objects of a type the island did not have yet that way, versions up to 1.18.0 copies of parts that
+        are no item (the step in front of a house). They are told by cells marked as placed by the player, no
+        player-placed flag and a kind without the solid bit. An open door is meant to be that way."""
+        return [o for o in self.objects if not o.kind & 2 and not o.flags & (2 | OPEN) and solid(o.var)
+                and (self.get_cell(o.x, o.y, o.z) or 0) & PLAYER]
+
     def _fix_solid(self):
-        """Versions up to 1.10.3 placed objects of a type the island did not have yet as not solid (kind 4), so
-        the player walked through them. Make the editor's own objects solid where the game would: cells marked as
-        placed by the player, no player-placed flag, kind without the solid bit. Never takes solidity away."""
+        """Make those objects solid. Never takes solidity away. Returns how many."""
         if self._objs_dirty:
             self._read_objects()
-        fixed = False
-        for o in self.objects:
-            if o.kind & 2 or o.flags & 2 or not solid(o.var):
-                continue
-            c = self.get_cell(o.x, o.y, o.z)
-            if c is None or not c & PLAYER:
-                continue
+        found = self._hollow()
+        for o in found:
             link, loc, st, ex = self._rec(o.index)
             self._set_rec(o.index, (link, loc, st | 2, ex))
-            fixed = True
-        if fixed:
+        if found:
             self._read_objects()
+        return len(found)
 
     def _fix_loose(self):
         """Versions up to 1.16.0 left copies, placed and moved objects marked as pieces of the habitat they were taken from, so the
@@ -1805,11 +1809,17 @@ class Island:
             raise EditError('This island has no room for more objects.')
         if state is not None:
             kind, flags, extra = state
+            # a copy is as solid as its original: an open door and a platter are not, a closed curtain is. Without
+            # the player-placed flag it may be one of those _hollow finds, so there the shape decides
+            shaped = not flags & (2 | OPEN)
         else:
             if like is None:
                 like = next((o for o in self.objects if o.var == var), None)
             kind, flags, extra = (like.kind, like.flags if exact else like.flags & 0x0F, like.extra) if like else (4, 0, 0)
-        kind = loose(kind & ~2 | (2 if solid(var) else 0))
+            if not exact and solid(var):
+                flags &= ~OPEN              # a new door is closed, whatever the one it is modelled on
+            shaped = not flags & OPEN
+        kind = loose(kind | (2 if shaped and solid(var) else 0))
         if paint is not None:
             extra = extra & ~PAINT_MASK & 0xFFFFFFFF | pack_paint(*paint)
         if on:

@@ -589,7 +589,7 @@ def walk_kind(o):
     solid = bool(o.kind & 2)
     k = _WALK_KIND.get((o.var, solid))
     if k is None:
-        n = ps.item_name(o.item).lower() if o.item else ''
+        n = ps.item_name(o.item).lower() if o.item else 'steps' if o.var in pi.HOUSE_STEPS else ''
         if any(w in n for w in CLIMB):
             k = 'climb'
         elif not solid or (any(w in n for w in WALK_THROUGH) and 'floodgate' not in n):
