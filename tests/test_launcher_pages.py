@@ -32,7 +32,8 @@ ARGS = {
     'coins': {'coins': 5}, 'clothes': {'id': 2400}, 'move': {'id': 1}, 'extra': {'id': None, 'on': True}, 'wheel': {'slot': 0, 'id': 1},
     'emote': {'id': ps.PUBLIC_REACTIONS[0]}, 'all_emotes': {}, 'emote_wheel': {'slot': 0, 'id': ps.PUBLIC_REACTIONS[0]}, 'friendship': {'ids': [1], 'value': 50},
     'talked': {'ids': [1], 'on': True}, 'wear': None, 'undress': None, 'quest_done': {'ids': [1]}, 'quest_start': {'ids': [2]},
-    'quest_reset': {'ids': [1, 2]}, 'flag': {'id': 15, 'on': True}, 'resident_values': {'id': 1, 'thanks': 7, 'gift': 2}}
+    'quest_reset': {'ids': [1, 2]}, 'flag': {'id': 15, 'on': True}, 'resident_values': {'id': 1, 'thanks': 7, 'gift': 2},
+    'home': None}       # tests/test_resident_homes.py
 
 
 class PageTests(unittest.TestCase):
@@ -54,7 +55,7 @@ class PageTests(unittest.TestCase):
         self.i, self.slots = i, slots
 
     def test_every_page_in_every_language(self):
-        args = {'about_item': {'item': 28}, 'resident': {'id': self.i}, 'quest': {'ids': [1]}, 'accessories': {'id': self.i, 'slot': self.slots[0][0]} if self.slots else None}
+        args = {'about_item': {'item': 28}, 'resident': {'id': self.i}, 'homes': {'id': self.i}, 'quest': {'ids': [1]}, 'accessories': {'id': self.i, 'slot': self.slots[0][0]} if self.slots else None}
         for code, _ in i18n.available():
             i18n.set_language(code, qt=False)
             for name, page in pages.PAGES.items():

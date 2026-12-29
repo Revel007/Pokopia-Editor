@@ -4,6 +4,7 @@
 """
 import os
 import struct
+import sys
 import unittest
 import zlib
 from pathlib import Path
@@ -14,6 +15,9 @@ import pokopia_island as pi
 import pokopia_save as ps
 from tests.test_coop_worlds import write_common
 from tests.test_launcher_map import made_island
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'launcher', 'backend'))
+import pages  # noqa: E402
 
 ENTEI, LAPRAS, EEVEE = 188, 40, 27
 SPOT, OTHER, UNFINISHED = 101, 102, 103       # habitats on both islands
@@ -137,6 +141,26 @@ class ResidentHomes(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.move(LAPRAS, 2, SPOT)                                  # lives there already
         s.common.rollback()
+
+    def test_the_launcher_version(self):
+        s = self.save
+
+        def who(i):
+            return next(r for r in pages.PAGES['residents'](s, {})['residents'] if r['id'] == i)
+        self.assertEqual((who(ENTEI)['missing'], who(LAPRAS)['missing']), (True, False))
+        shown = pages.PAGES['homes'](s, {'id': ENTEI})
+        self.assertEqual({a['id']: [h['id'] for h in a['habitats']] for a in shown['areas']}, {1: [SPOT, OTHER], 2: [OTHER]})
+        for bad in ({'area': 2, 'habitat': SPOT}, {'area': 1, 'habitat': UNFINISHED}, {'area': 9, 'habitat': SPOT}):    # taken, not finished, no island
+            with self.assertRaises(ValueError):
+                pages.run(s, 'home', {'id': ENTEI, **bad})
+        self.assertFalse(s.edited)
+        self.assertIn('Moved Entei into the', pages.run(s, 'home', {'id': ENTEI, 'area': 2, 'habitat': OTHER}))
+        self.assertFalse(who(ENTEI)['missing'])
+        s.undo()
+        self.assertTrue(who(ENTEI)['missing'])
+        s.redo()
+        after = self.write()
+        self.assertEqual((after.missing(), ENTEI in after.island_peek(2)[0]), (set(), True))
 
     def test_a_loaded_layout_keeps_who_is_there(self):
         isl = pi.load(str(self.folder / 'G00' / 'STGDAT02.BIN'), 2)

@@ -311,6 +311,7 @@ def homes_on(common, area):
 # u8, f32 timer (-1 when idle, 0, or counting), u16, u8 1 = has a home. The island has its own list of who is there, and
 # the game brings out only those on it: SaveFolder.write adds whoever got a habitat there (works in game, 2026-12-28).
 HOME_NONE, HOME_HABITAT, HOME_HOUSE = 0, 1, 3
+MAX_OUT = 50        # residents the game brings out at once on a fully grown island
 
 
 def home_of(common, i):
@@ -331,6 +332,26 @@ def occupant(common, area, uid, skip=None):
 def empty_habitats(common, area, habitats, keep=None):
     """The finished habitats of an island where nobody lives; keep: a resident whose own one counts as empty."""
     return [h for h in habitats if h.finished and occupant(common, area, h.uid, skip=keep) is None]
+
+
+def home_choices(save, i):
+    """{island: (its empty habitats, how many residents live there)} for resident i, islands without one left out. A missing
+    resident's own habitat is a choice too."""
+    c, out, keep = save.common, {}, i if i in save.missing() else None
+    for area in save.stage_files():
+        here = save.island_peek(area)
+        free = empty_habitats(c, area, here[1], keep=keep) if here else []
+        if free:
+            out[area] = free, sum(home_of(c, k)[2] == area for k in c.villagers())
+    return out
+
+
+def home_notes(living):
+    """What to know about an island as a new home; living: how many have theirs there, None without any empty habitat."""
+    if living is None:
+        return ['No empty habitat: make one on the Island Map']
+    return ['Finished habitats nobody lives in'] + ([f'Residents living here: {living}'] if living else []) + (
+        [f'Only {MAX_OUT} are out at a time: it can take a while to meet them'] if living >= MAX_OUT else [])
 
 
 def housemates(common, area, rows):

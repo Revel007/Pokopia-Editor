@@ -314,7 +314,8 @@
 }
 
 .pe-warn,
-.pe p.pe-warn {
+.pe p.pe-warn,
+.pe small.pe-warn {
   color: var(--warn);
 }
 
@@ -798,6 +799,30 @@ button.pe-stat:hover {
 .pe-dlg em {
   color: var(--dim);
   font-style: normal;
+}
+
+.pe-notes {
+  margin: 10px 0;
+  padding-inline-start: 18px;
+  color: var(--dim);
+  font-size: var(--text-detail);
+  list-style: disc;
+}
+
+.pe-home .select {
+  flex-basis: 240px;
+}
+
+.pe-homes {
+  height: calc(62vh - 210px);
+  min-height: 120px;
+  overflow-y: auto;
+}
+
+.pe-homes small {
+  color: var(--dim);
+  font-size: var(--text-detail);
+  white-space: pre;
 }
 
 .pe-changes li {

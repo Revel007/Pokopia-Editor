@@ -19,7 +19,6 @@ COLS = ['Pokémon', 'Friendship', 'Thank points', 'Gift level', 'Home', 'First m
 KEYS = [lambda v: i18n.sort_key(v['name']), lambda v: v['friendship'], lambda v: v['thank_points'],
         lambda v: v['present_level'], lambda v: '' if v['missing'] else v['home_area_name'] or '~',
         lambda v: v['met'] or datetime.datetime.min]
-MAX_OUT = 50        # residents the game brings out at once on a fully grown island
 
 
 class ResidentModel(QAbstractTableModel):
@@ -183,17 +182,14 @@ class AccessoryPicker(Dialog):
 class HomePicker(Dialog):
     """Choose an empty habitat for a resident, on any island. After exec: .choice = (area, pokopia_island.Habitat)."""
 
-    def __init__(self, app, index, missing):
+    def __init__(self, app, index):
         c, name = app.save.common, ps.name_of(ps.VILLAGER_NAMES, index, 'Resident')
         super().__init__(app, f'A home for {name}', 560, 560)
-        self.choice, self.index, self.places, self.living = None, index, {}, {}
+        self.choice, self.index = None, index
         t, uid, home = px.home_of(c, index)
-        for area in app.save.stage_files():
-            here = app.save.island_peek(area)
-            free = px.empty_habitats(c, area, here[1], keep=index if missing else None) if here else []
-            if free:
-                self.places[area] = sorted(free, key=lambda h: (i18n.sort_key(h.name), h.home))
-                self.living[area] = sum(px.home_of(c, i)[2] == area for i in c.villagers())
+        choices = px.home_choices(app.save, index)
+        self.places = {area: sorted(free, key=lambda h: (i18n.sort_key(h.name), h.home)) for area, (free, _) in choices.items()}
+        self.living = {area: n for area, (_, n) in choices.items()}
         self.own = (home, uid) if t == px.HOME_HABITAT else None
         self.lay.addWidget(W.label(f'A home for {name}', 'h2'))
         self.island = QComboBox()
@@ -226,13 +222,7 @@ class HomePicker(Dialog):
             it.setData(Qt.UserRole, h)
             it.setData(Qt.UserRole + 1, i18n.hay(h.name))
             self.list.addItem(it)
-        n = self.living.get(area, 0)
-        lines = ['Finished habitats nobody lives in'] if self.places else ['No empty habitat: make one on the Island Map']
-        if n:
-            lines.append(f'Residents living here: {n}')
-        if n >= MAX_OUT:
-            lines.append(f'Only {MAX_OUT} are out at a time: it can take a while to meet them')
-        self.note.setText(W.bullet_text(lines))
+        self.note.setText(W.bullet_text(px.home_notes(self.living.get(area))))
         self.filter(self.q.text())
         self.b_ok.setEnabled(False)
 
@@ -582,7 +572,7 @@ class ResidentsPage(Page):
         if len(sel) != 1 or not self.app.need():
             return
         i, missing = sel[0], sel[0] in self.app.save.missing()
-        dlg = HomePicker(self.app, i, missing)
+        dlg = HomePicker(self.app, i)
         if dlg.exec() and dlg.choice:
             area, h = dlg.choice
             self.app.do(f'Moved {ps.name_of(ps.VILLAGER_NAMES, i, "Resident")} into the {h.name}',

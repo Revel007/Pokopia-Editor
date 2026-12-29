@@ -1,7 +1,8 @@
 """What the pages of the launcher version show, and what their buttons do. No Qt: plain data for launcher/web, made from the
 same save code as the editor's window, with its texts (so the translations in data/lang fit).
 
-A page asks with `ask(save, what, args)`; an edit is one entry of EDITS: function(common save, args) -> (label, work). The
+A page asks with `ask(save, what, args)`; an edit is one entry of EDITS: function(common save, args) -> (label, work); those
+marked `whole` get the save folder instead. The
 label names the undo step; work changes the save and may raise ValueError, which takes the whole edit back.
 """
 import os
@@ -196,10 +197,10 @@ def moves(save, a):
 
 
 def residents(save, a):
-    c, out = save.common, []
+    c, out, missing = save.common, [], save.missing()
     for i in c.villagers():
         v = c.get_villager(i)
-        out.append({'id': i, 'name': tr(v['name']), 'find': i18n.hay(v['name']), 'picture': face(i), 'friendship': v['friendship'],
+        out.append({'missing': i in missing, 'id': i, 'name': tr(v['name']), 'find': i18n.hay(v['name']), 'picture': face(i), 'friendship': v['friendship'],
                     'thanks': v['thank_points'], 'gift': v['present_level'], 'waiting': bool(v['waiting_present']),
                     'home': tr(v['home_area_name']) if v['home_area_name'] else '', 'area': v['home_area'] if v['home_type'] else -1,
                     'met': when(v['met']), 'tag': tr(ps.TAG_LABEL.get(ps.villager_tag(i), ''))})
@@ -215,8 +216,19 @@ def resident(save, a):
         n, _ = c.accessory(i, k)
         slots.append({'slot': k, 'part': tr(ps.body_part_name(part)), 'worn': n, 'name': tr(ps.accessory_name(n)) if n else '',
                       'picture': item_picture(ps.ACCESSORIES[n][0]) if n in ps.ACCESSORIES else None})
-    return {'id': i, 'talked': bool(v['name_talk_done']), 'slots': slots, 'place': list(v['home_xyz']) if v['home_xyz'] else None,
+    return {'id': i, 'house': v['home_type'] not in (px.HOME_NONE, px.HOME_HABITAT), 'talked': bool(v['name_talk_done']), 'slots': slots, 'place': list(v['home_xyz']) if v['home_xyz'] else None,
             'met_playtime': ps.fmt_playtime(v['met_playtime']) if v['met_playtime'] is not None else ''}
+
+
+def homes(save, a):
+    """The empty habitats resident `id` can move into, by island."""
+    i, name = a['id'], ps.name_of(ps.VILLAGER_NAMES, a['id'], 'Resident')
+    t, uid, area = px.home_of(save.common, i)
+    return {'title': tr(f'A home for {name}'), 'area': area, 'none': [tr(s) for s in px.home_notes(None)],
+            'areas': [{'id': n, 'name': tr(ps.name_of(ps.AREA_NAMES, n, 'Area')), 'notes': [tr(s) for s in px.home_notes(living)],
+                       'habitats': [{'id': h.uid, 'name': tr(h.name), 'find': i18n.hay(h.name), 'at': list(h.home),
+                                     'own': (t, uid, area) == (px.HOME_HABITAT, h.uid, n)} for h in free]}
+                      for n, (free, living) in px.home_choices(save, i).items()]}
 
 
 def accessories(save, a):
@@ -351,7 +363,7 @@ def about_item(save, a):
 
 
 PAGES = {'bag': bag, 'items': items, 'about_item': about_item, 'overview': overview, 'collection': collection, 'wardrobe': wardrobe, 'moves': moves, 'residents': residents,
-         'resident': resident, 'accessories': accessories, 'quests': quests, 'quest': quest, 'advanced': advanced,
+         'resident': resident, 'accessories': accessories, 'homes': homes, 'quests': quests, 'quest': quest, 'advanced': advanced,
          'compare': compare, 'review': review}
 
 
@@ -362,6 +374,12 @@ EDITS = {}
 def edit(f):
     EDITS[f.__name__] = f
     return f
+
+
+def whole(f):
+    """An edit that has to know the islands: gets the save folder instead of the common save."""
+    f.whole = True
+    return edit(f)
 
 
 def _each(ids, work):
@@ -599,6 +617,16 @@ def talked(c, a):
         _each(ids, lambda i: c.set_name_talk_done(i, on))
 
 
+@whole
+def home(save, a):
+    i, area = a['id'], a['area']
+    h = next((h for h in px.home_choices(save, i).get(area, ((),))[0] if h.uid == a['habitat']), None)
+    if h is None:
+        raise ValueError(px.home_notes(None)[0])
+    missing = i in save.missing()
+    return f'Moved {ps.name_of(ps.VILLAGER_NAMES, i, "Resident")} into the {h.name}', lambda: px.move_resident(save.common, i, area, h, {}, missing)
+
+
 @edit
 def wear(c, a):
     i, k, n = a['id'], a['slot'], a['wear']
@@ -650,7 +678,8 @@ def resident_values(c, a):
 def run(save, name, a):
     """Does one edit as an undo step. Returns its label, or None when nothing changed; ValueError: taken back."""
     c = save.common
-    label, work = EDITS[name](c, a)
+    make = EDITS[name]
+    label, work = make(save if hasattr(make, 'whole') else c, a)
     try:
         work()
         c.check()
