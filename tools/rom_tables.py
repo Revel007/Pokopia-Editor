@@ -13,6 +13,7 @@ ENTRIES = {
     'dex': (1066, 1186), 'dex_names': (4934, 5212), 'pokemon': (469, 519),
     'recipes': (493, 551), 'cooking': (490, 548), 'habitat_names': (4538, 4798), 'artifacts': (1095, 1215),
     'parts': (40, 44), 'variations': (41, 45), 'sizes': (42, 46), 'shapes': (44, 48),
+    'blocks': (None, 38),
     'emote_names': (2333, 2539), 'photoop_names': (5060, 5338), 'frame_names': (4871, 5149),
     'outfit_names': (2252, 2431), 'hair_names': (4556, 4816), 'request_titles': (5195, 5482),
     'quests_basin': (1203, 1348), 'quests_dlc2': (None, 1349), 'quests_beach': (1204, 1351),

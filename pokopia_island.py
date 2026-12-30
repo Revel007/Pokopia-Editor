@@ -222,13 +222,13 @@ _TAKES_PAINT = None
 
 
 def takes_paint(bid):
-    """True for blocks the game paints: building blocks (walls, floors, pillars, plating), not natural ground (in game
-    2026-12-10: paint on field grass shows nothing)."""
+    """True for blocks the game paints: those whose item can be dyed (data/item_paint.bin, the game's own rule). Natural
+    ground and blocks with a fixed look (gold wall, asphalt road, tartan print) take none."""
     global _TAKES_PAINT
     if _TAKES_PAINT is None:
         _TAKES_PAINT = bytearray(2048)
-        for b, _, _ in paintable_blocks():
-            _TAKES_PAINT[b] = not natural_ground(b)
+        for b, item, _ in paintable_blocks():
+            _TAKES_PAINT[b] = dyeable(item) and not natural_ground(b)
     return bool(_TAKES_PAINT[bid & ID_MASK])
 
 

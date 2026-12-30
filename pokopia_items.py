@@ -219,8 +219,8 @@ _PAINT = None
 
 
 def dyeable(item_id):
-    """True if the game lets you dye the item (the dye symbol in the bag): flagged in data/item_paint.bin
-    (tools/extract_item_paint.py) and placeable, which drops the few foods the game table also flags."""
+    """True if the game lets you dye the item (furniture, blocks and accessories): the game's own rule, in
+    data/item_paint.bin (tools/extract_item_paint.py)."""
     global _PAINT
     if _PAINT is None:
         try:
@@ -228,11 +228,11 @@ def dyeable(item_id):
                 _PAINT = f.read()
         except OSError:
             _PAINT = b''
-    return 0 < item_id < len(_PAINT) and bool(_PAINT[item_id]) and placeable(item_id) is not None
+    return 0 < item_id < len(_PAINT) and bool(_PAINT[item_id])
 
 
 def paint_parts(item_id):
-    """How many paint parts a dyeable item has (1-3, from its game model), None if not known, 0 if it can't be dyed."""
+    """How many paint parts a dyeable item has (1-3), None if not known, 0 if it can't be dyed."""
     if not dyeable(item_id):
         return 0
     n = _PAINT[item_id] & 15

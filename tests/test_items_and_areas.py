@@ -39,6 +39,24 @@ class PaintTests(unittest.TestCase):
         self.assertEqual(pi.paint_areas(1355, (2, 3, 4)), (3, 4, 2))
         self.assertEqual(pit.paint_parts(1343), 3)
 
+    def test_what_can_be_dyed(self):
+        """The game's own rule: furniture, blocks and accessories; the last two have one colour."""
+        # necktie, ribbon, snorkel mask, golden tiara; brick wall, polka-dot print, stone flooring
+        for i in (399, 58, 1012, 1317, 1105, 951, 1119):
+            self.assertEqual((pit.dyeable(i), pit.paint_parts(i)), (True, 1), ps.item_name(i))
+            self.assertEqual(pit.paint_for(i, (2, 3, 4)), (2, 0, 0))
+        # sunglasses, Pikachu headband, Team Rocket hat; stool and sign without paint
+        for i in (57, 84, 88, 1338, 1257):
+            self.assertFalse(pit.dyeable(i), ps.item_name(i))
+        worn = [item for item, _ in ps.ACCESSORIES.values()]
+        self.assertEqual((len(worn), sum(map(pit.dyeable, worn))), (66, 32))
+
+    def test_blocks_that_take_paint(self):
+        blocks = {item: b for b, item, _ in pi.paintable_blocks()}
+        for item, b in blocks.items():
+            self.assertEqual(pi.takes_paint(b), pit.dyeable(item), ps.item_name(item))
+        self.assertEqual(sum(map(pi.takes_paint, blocks.values())), 112)
+
 
 class NoteTests(unittest.TestCase):
     def test_same_name_items_are_told_apart(self):
