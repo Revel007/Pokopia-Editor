@@ -3,10 +3,13 @@
 Bump this before building a release; the GitHub release tag should be v<VERSION>.
 Rewrite WHATS_NEW for each release: it is shown once, the first time that version is opened.
 WHATS_NEW_PAGE is the page its button opens (None for no button)."""
-VERSION = (1, 18, 1)
+VERSION = (1, 18, 2)
 VERSION_STR = '.'.join(map(str, VERSION))
 
 WHATS_NEW = [
+    ('1.18.2: Dye more items', '32 more accessories (necktie, ribbon, crown…) and 112 more blocks can be dyed in the bag, as in the game'),
+    ('1.18.2: Blocks without paint', 'Island Map > Blocks: 63 blocks the game never paints, like the gold wall, no longer take a colour'),
+    ('1.18.2: Recompia launcher', 'Its editor can dye the same items'),
     ('1.18.1: Copies are solid', 'Copied house steps and other building parts are solid in the game again · Island > Repair fixes copies you already made'),
     ('1.18.1: Steps for houses', 'Houses placed from Items get the step at their door · it needs a free spot in front of the door'),
     ('1.18.1: Recompia launcher', 'Its editor has Choose a home on the Residents page too'),

@@ -2158,6 +2158,12 @@
   "1.18.1: Steps for houses": "1.18.1: 家の段差",
   "Houses placed from Items get the step at their door · it needs a free spot in front of the door": "アイテムから置いた家のドアの前に段差が付きます · ドアの前に空きが必要です",
   "1.18.1: Recompia launcher": "1.18.1: Recompia ランチャー",
-  "Its editor has Choose a home on the Residents page too": "ランチャーのエディターの住民ページでも家を選べます"
+  "Its editor has Choose a home on the Residents page too": "ランチャーのエディターの住民ページでも家を選べます",
+  "1.18.2: Dye more items": "1.18.2: 色を変えられるアイテムが増加",
+  "32 more accessories (necktie, ribbon, crown…) and 112 more blocks can be dyed in the bag, as in the game": "ネクタイ、リボン、クラウンなどのアクセサリー 32 種とブロック 112 種も、ゲームと同じようにバッグで色を変えられます",
+  "1.18.2: Blocks without paint": "1.18.2: 色を変えられないブロック",
+  "Island Map > Blocks: 63 blocks the game never paints, like the gold wall, no longer take a colour": "島マップ > ブロック: おうごんのカベなど、ゲームで色が変わらない 63 種のブロックには色が付かなくなりました",
+  "1.18.2: Recompia launcher": "1.18.2: Recompia ランチャー",
+  "Its editor can dye the same items": "ランチャーのエディターでも同じアイテムの色を変えられます"
  }
 }

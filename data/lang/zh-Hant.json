@@ -2156,6 +2156,12 @@
   "1.18.1: Steps for houses": "1.18.1：房屋的台階",
   "Houses placed from Items get the step at their door · it needs a free spot in front of the door": "從物品放置的房屋門前會有台階 · 門前需要留出空位",
   "1.18.1: Recompia launcher": "1.18.1：Recompia 啟動器",
-  "Its editor has Choose a home on the Residents page too": "啟動器中的編輯器也能在居民頁面選擇住處"
+  "Its editor has Choose a home on the Residents page too": "啟動器中的編輯器也能在居民頁面選擇住處",
+  "1.18.2: Dye more items": "1.18.2：更多可染色物品",
+  "32 more accessories (necktie, ribbon, crown…) and 112 more blocks can be dyed in the bag, as in the game": "又有 32 種飾品（領帶、緞帶、皇冠等）和 112 種方塊可以像遊戲中一樣在包包裡染色",
+  "1.18.2: Blocks without paint": "1.18.2：不能上色的方塊",
+  "Island Map > Blocks: 63 blocks the game never paints, like the gold wall, no longer take a colour": "島嶼地圖 > 方塊：遊戲從不上色的 63 種方塊（如黃金牆）不再接受顏色",
+  "1.18.2: Recompia launcher": "1.18.2：Recompia 啟動器",
+  "Its editor can dye the same items": "它的編輯器也能為這些物品染色"
  }
 }

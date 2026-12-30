@@ -2150,6 +2150,12 @@
   "1.18.1: Steps for houses": "1.18.1: 집의 디딤돌",
   "Houses placed from Items get the step at their door · it needs a free spot in front of the door": "아이템에서 놓은 집의 문 앞에 디딤돌이 생깁니다 · 문 앞에 빈자리가 필요합니다",
   "1.18.1: Recompia launcher": "1.18.1: Recompia 런처",
-  "Its editor has Choose a home on the Residents page too": "런처의 편집기에서도 주민 페이지에서 집을 고를 수 있습니다"
+  "Its editor has Choose a home on the Residents page too": "런처의 편집기에서도 주민 페이지에서 집을 고를 수 있습니다",
+  "1.18.2: Dye more items": "1.18.2: 염색할 수 있는 아이템 추가",
+  "32 more accessories (necktie, ribbon, crown…) and 112 more blocks can be dyed in the bag, as in the game": "넥타이, 리본, 크라운 등 액세서리 32종과 블록 112종도 게임처럼 가방에서 염색할 수 있습니다",
+  "1.18.2: Blocks without paint": "1.18.2: 염색되지 않는 블록",
+  "Island Map > Blocks: 63 blocks the game never paints, like the gold wall, no longer take a colour": "섬 지도 > 블록: 황금 벽처럼 게임에서 칠해지지 않는 블록 63종에는 더 이상 색이 적용되지 않습니다",
+  "1.18.2: Recompia launcher": "1.18.2: Recompia 런처",
+  "Its editor can dye the same items": "런처의 에디터에서도 같은 아이템을 염색할 수 있습니다"
  }
 }
