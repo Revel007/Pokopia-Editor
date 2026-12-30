@@ -25,6 +25,11 @@ class TranslationTests(unittest.TestCase):
         for code in CODES:
             self.assertEqual(ct.missing(code), {}, code)
 
+    def test_whats_new_is_only_about_this_version(self):
+        import version
+        for title, _ in version.WHATS_NEW:
+            self.assertTrue(title.startswith(version.VERSION_STR + ':'), title)
+
     def test_placeholders_exist_in_the_english_text(self):
         for code in CODES:
             for src, dst in ct.load(os.path.join(ct.LANG, code + '.json'))['strings'].items():
