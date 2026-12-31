@@ -1,3 +1,11 @@
+基于cycalo仓库里的Pokopia-Editor在原功能的基础上添加了每只宝可梦栖息地指南 
+mac系统的最低安装版本理论上从macOS15降低到macOS12，只测试了14系统
+cycalo：https://github.com/cycalo/Pokopia-Editor
+
+
+https://github.com/user-attachments/assets/e826240c-2310-4d48-a534-ae7b6e50e088
+
+
 <div align="center">
 
 <img src="data/app.png" width="128" alt="Pokopia Editor icon">
