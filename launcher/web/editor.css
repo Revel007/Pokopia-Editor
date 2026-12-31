@@ -445,6 +445,10 @@ button.pe-stat:hover {
   grid-template-columns: 1fr 320px;
 }
 
+.pe-split.pe-guide {
+  grid-template-columns: minmax(250px, 350px) minmax(0, 1fr);
+}
+
 .pe-split > * {
   min-height: 0;
   overflow-y: auto;
@@ -719,6 +723,116 @@ button.pe-stat:hover {
   justify-items: center;
   gap: 8px;
   text-align: center;
+}
+
+/* ---- habitat guide ---- */
+.pe-guide .pe-list-head small {
+  color: var(--dim);
+  font-weight: 400;
+}
+
+.pe-hab-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.pe-hab-head > div {
+  min-width: 0;
+}
+
+.pe-hab-head small,
+.pe-hab-head p {
+  display: block;
+  margin: 0;
+}
+
+.pe-hab-head h2 {
+  margin: 0;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.pe-hab-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.pe-hab {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--soft);
+}
+
+.pe-hab-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  color: var(--acc);
+}
+
+.pe-hab-mark .icon {
+  width: 22px;
+  height: 22px;
+}
+
+.pe-hab > .pe-hab-name {
+  font-weight: 600;
+}
+
+button.pe-hab {
+  width: 100%;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.pe-hab:hover {
+  border-color: var(--acc);
+  background: var(--hover);
+}
+
+.pe-hab-name {
+  font-weight: 600;
+}
+
+.pe-hab-go {
+  margin-left: auto;
+  color: var(--dim);
+  font-weight: 400;
+}
+
+.pe-hab-mats {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  color: var(--dim);
+}
+
+.pe-hab small {
+  display: block;
+  color: var(--dim);
+  font-weight: 400;
+}
+
+.pe-hab-none {
+  margin-top: 4px;
+  padding: 16px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  background: var(--soft);
+}
+
+.pe-hab-none h4,
+.pe-hab-none p {
+  margin: 0;
 }
 
 .pe-detail .slider {

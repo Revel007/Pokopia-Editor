@@ -178,6 +178,35 @@ class PageTests(unittest.TestCase):
         self.assertEqual([m['edited'] for m in sent if m['t'] == 'edited'][-2:], [True, False])
         self.assertIn('error', ask('nothing like this'))
 
+    def test_the_habitat_guide(self):
+        out = pages.habitats(self.save, {})
+        rows = out['pokemon']
+        self.assertEqual([r['id'] for r in rows], [i for i, _ in ps.COLLECTION['dex']])
+        self.assertEqual(sum(bool(r['habitats']) for r in rows), 381)
+        by = {r['id']: r for r in rows}
+        self.assertEqual([h['id'] for h in by[386]['habitats']], [274, 286, 292])   # Luvdisc, the most habitats
+        self.assertEqual(by[386]['count'], '3 habitats')
+        self.assertEqual(by[85]['habitats'], [])                                     # Ditto has no habitat
+        self.assertEqual(by[85]['count'], 'No known habitat')
+        pairs = 0
+        for r in rows:
+            hs = [h['id'] for h in r['habitats']]
+            self.assertEqual(hs, ps.POKEMON_HABITATS.get(r['id'], []))
+            self.assertEqual(len(hs), len(set(hs)))
+            self.assertEqual(r['count'], f'{len(hs)} habitat{"s" if len(hs) != 1 else ""}' if hs else 'No known habitat')
+            for h in r['habitats']:
+                self.assertEqual(h['name'], i18n.tr(ps.HABITAT_NAMES[h['id']]))
+                self.assertIn(h['find'], r['find'])
+            pairs += len(hs)
+        self.assertEqual(pairs, 526)
+
+    def test_habitat_counts_are_translated(self):
+        i18n.set_language('zh-Hans', qt=False)
+        by = {r['id']: r for r in pages.habitats(self.save, {})['pokemon']}
+        self.assertEqual(by[386]['count'], i18n.tr('3 habitats'))
+        self.assertEqual(by[85]['count'], i18n.tr('No known habitat'))
+        self.assertEqual(by[386]['habitats'][0]['name'], i18n.tr(ps.HABITAT_NAMES[274]))
+
     def test_pages_ask_only_for_what_there_is(self):
         web = Path(ROOT, 'launcher', 'web')
         js = ''.join(p.read_text(encoding='utf-8') for p in web.glob('*.js') if p.name != 'shaders.js')

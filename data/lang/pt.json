@@ -2186,6 +2186,16 @@
   "1.18.2: Blocks without paint": "1.18.2: Blocos sem cor",
   "Island Map > Blocks: 63 blocks the game never paints, like the gold wall, no longer take a colour": "Mapa da ilha > Blocos: 63 blocos que o jogo nunca pinta, como a parede de ouro, não aceitam mais cor",
   "1.18.2: Recompia launcher": "1.18.2: Launcher do Recompia",
-  "Its editor can dye the same items": "O editor dele pode tingir os mesmos itens"
+  "Its editor can dye the same items": "O editor dele pode tingir os mesmos itens",
+  "Habitat Guide": "Guia de habitats",
+  "Where each Pokémon appears": "Onde cada Pokémon aparece",
+  "Search Pokémon": "Pesquisar Pokémon",
+  "No known habitat": "Nenhum habitat conhecido",
+  "The game's data lists no habitat for this Pokémon.": "Os dados do jogo não listam nenhum habitat para este Pokémon.",
+  "No Pokémon listed for this habitat": "Nenhum Pokémon listado para este habitat",
+  "This habitat has no material list in the game data": "Os dados do jogo não têm uma lista de materiais para este habitat",
+  "Build this habitat": "Construir este habitat",
+  "Go to the Island Map with this habitat ready to place": "Ir ao mapa da ilha com este habitat pronto para colocar",
+  "View details and build it on the Island Map": "Ver detalhes e construí-lo no mapa da ilha"
  }
 }

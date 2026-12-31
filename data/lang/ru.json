@@ -2186,6 +2186,16 @@
   "1.18.2: Blocks without paint": "1.18.2: Блоки без окраски",
   "Island Map > Blocks: 63 blocks the game never paints, like the gold wall, no longer take a colour": "Карта острова > Блоки: 63 блока, которые игра никогда не красит, например золотая стена, больше не принимают цвет",
   "1.18.2: Recompia launcher": "1.18.2: Лаунчер Recompia",
-  "Its editor can dye the same items": "Его редактор может красить те же предметы"
+  "Its editor can dye the same items": "Его редактор может красить те же предметы",
+  "Habitat Guide": "Путеводитель по местам обитания",
+  "Where each Pokémon appears": "Где появляется каждый покемон",
+  "Search Pokémon": "Поиск покемонов",
+  "No known habitat": "Известных мест обитания нет",
+  "The game's data lists no habitat for this Pokémon.": "В данных игры нет мест обитания для этого покемона.",
+  "No Pokémon listed for this habitat": "Для этого места обитания не указано ни одного покемона",
+  "This habitat has no material list in the game data": "В данных игры нет списка материалов для этого места обитания",
+  "Build this habitat": "Построить это место обитания",
+  "Go to the Island Map with this habitat ready to place": "Перейти к карте острова с готовым к размещению местом обитания",
+  "View details and build it on the Island Map": "Посмотреть подробности и построить на карте острова"
  }
 }

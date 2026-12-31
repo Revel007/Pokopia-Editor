@@ -26,6 +26,9 @@ exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name='PokopiaEditor', conso
 coll = COLLECT(exe, a.binaries, a.datas, name='PokopiaEditor', upx=False)
 # the oldest macOS every bundled library runs on
 min_os = max((macosx_version_min(path) for _, path, kind in a.binaries if kind in ('BINARY', 'EXTENSION')), default=(11, 0))
+# The reference shipped app advertises macOS 12.0; cap the advertised minimum at that
+# value (PySide6 6.11's Mach-O headers claim 15, but the bindings run on older macOS).
+min_os = min(min_os, (12, 0))
 app = BUNDLE(
     coll,
     name='Pokopia Editor.app',

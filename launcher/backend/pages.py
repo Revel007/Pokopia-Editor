@@ -5,6 +5,7 @@ A page asks with `ask(save, what, args)`; an edit is one entry of EDITS: functio
 marked `whole` get the save folder instead. The
 label names the undo step; work changes the save and may raise ValueError, which takes the whole edit back.
 """
+import json
 import os
 import sys
 
@@ -160,6 +161,65 @@ def collection(save, a):
                     for i, n in c.entries(kind)],
         'upgrades': [{'id': k, 'name': tr(ps.UPGRADES[k][0]), 'on': c.upgrade(k)} for k in c.upgrade_keys()],
         'coins': c.coins, 'coins_max': ps.COINS_MAX}
+
+
+_recipes_by_habitat = None
+
+
+def _habitat_recipes():
+    """habitat number -> the recipe row that builds it, from the same file the Island Map uses."""
+    global _recipes_by_habitat
+    if _recipes_by_habitat is None:
+        try:
+            with open(os.path.join(px.DATA, 'habitat_recipes.json'), encoding='utf-8') as f:
+                _recipes_by_habitat = {r.get('type'): r for r in json.load(f)}
+        except (OSError, ValueError):
+            _recipes_by_habitat = {}
+    return _recipes_by_habitat
+
+
+def _recipe_needs(r):
+    """What building a habitat places, worded as the Island Map words it."""
+    out = []
+    for p in r.get('parts', ()):
+        if p['kind'] == 'item':
+            exact = ps.item_name(p['item']).lower() == p['label'].lower()
+            out.append(f'{p["count"]} × {ps.item_name(p["item"])}' + ('' if exact else f' (for "{p["label"]}")'))
+        elif p['kind'] == 'liquid':
+            out.append(f'{p["count"]} × {p["label"].lower()} (dug into the ground)')
+    return out
+
+
+def habitats(save, a):
+    """Every Pokédex entry with the habitats its Pokémon can appear in, from the game's own hint table."""
+    dex = dict(ps.COLLECTION['dex'])
+    recipes = _habitat_recipes()
+
+    def mon(slot):
+        resident = ps.DEX_RESIDENT[slot] if slot < len(ps.DEX_RESIDENT) else 0
+        return {'id': slot, 'number': f'#{slot:03}', 'name': tr(dex.get(slot, '')), 'picture': face(resident) if resident else None}
+
+    def details(h):
+        r = recipes.get(h)
+        return {'id': h, 'number': f'#{h:03}', 'name': tr(ps.HABITAT_NAMES[h]), 'find': i18n.hay(ps.HABITAT_NAMES[h]),
+                'pokemon': [mon(s) for s in ps.HABITAT_POKEMON.get(h, ())],
+                'needs': [tr(n) for n in _recipe_needs(r)] if r else [],
+                'notes': [tr(p['note']) for p in r.get('parts', ()) if p['kind'] == 'note'] if r else [],
+                'recipe': str(r['dex']) if r else None}
+
+    made = {}
+    out = []
+    for i, name in ps.COLLECTION['dex']:
+        hs = [h for h in ps.POKEMON_HABITATS.get(i, []) if h < len(ps.HABITAT_NAMES) and ps.HABITAT_NAMES[h].strip()]
+        r = ps.DEX_RESIDENT[i] if i < len(ps.DEX_RESIDENT) else 0
+        for h in hs:
+            made.setdefault(h, details(h))
+        row = {'id': i, 'number': f'#{i:03}', 'name': tr(name), 'find': i18n.hay(name), 'picture': face(r) if r else None,
+               'habitats': [made[h] for h in hs]}
+        row['count'] = tr(f'{len(hs)} habitat{"s" if len(hs) != 1 else ""}') if hs else tr('No known habitat')
+        row['find'] = '\n'.join([row['find'], *(h['find'] for h in row['habitats'])])
+        out.append(row)
+    return {'pokemon': out}
 
 
 def wardrobe(save, a):
@@ -362,7 +422,7 @@ def about_item(save, a):
     return {'title': tr(ps.item_name(i)) + (f'  ×{n}' if n else ''), 'lines': lines}
 
 
-PAGES = {'bag': bag, 'items': items, 'about_item': about_item, 'overview': overview, 'collection': collection, 'wardrobe': wardrobe, 'moves': moves, 'residents': residents,
+PAGES = {'bag': bag, 'items': items, 'about_item': about_item, 'overview': overview, 'collection': collection, 'habitats': habitats, 'wardrobe': wardrobe, 'moves': moves, 'residents': residents,
          'resident': resident, 'accessories': accessories, 'homes': homes, 'quests': quests, 'quest': quest, 'advanced': advanced,
          'compare': compare, 'review': review}
 

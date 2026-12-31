@@ -2162,6 +2162,16 @@
   "1.18.2: Blocks without paint": "1.18.2：不能上色的方塊",
   "Island Map > Blocks: 63 blocks the game never paints, like the gold wall, no longer take a colour": "島嶼地圖 > 方塊：遊戲從不上色的 63 種方塊（如黃金牆）不再接受顏色",
   "1.18.2: Recompia launcher": "1.18.2：Recompia 啟動器",
-  "Its editor can dye the same items": "它的編輯器也能為這些物品染色"
+  "Its editor can dye the same items": "它的編輯器也能為這些物品染色",
+  "Habitat Guide": "棲息地指南",
+  "Where each Pokémon appears": "每隻寶可夢在哪裡出現",
+  "Search Pokémon": "搜尋寶可夢",
+  "No known habitat": "暫無已知棲息地",
+  "The game's data lists no habitat for this Pokémon.": "遊戲資料中沒有這隻寶可夢的棲息地。",
+  "No Pokémon listed for this habitat": "此棲息地沒有記錄寶可夢",
+  "This habitat has no material list in the game data": "遊戲資料中沒有此棲息地的材料清單",
+  "Build this habitat": "建造此棲息地",
+  "Go to the Island Map with this habitat ready to place": "前往島嶼地圖，此棲息地已準備好放置",
+  "View details and build it on the Island Map": "查看詳情並在島嶼地圖上建造"
  }
 }

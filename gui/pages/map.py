@@ -2805,7 +2805,7 @@ class MapPage(mw.MapWork, Page):
             have = {h.type for h in self.view_data.isl.habitats}
         for key, r in sorted(self.recipes.items(), key=lambda kv: i18n.sort_key(kv[1]['name'])):
             needs = self.recipe_needs(r)
-            if not self.knows('habitat', r.get('type')):
+            if not self.knows('habitat', r.get('type')) and r is not self.recipe:
                 continue
             if q and q not in i18n.hay(r['name']) and not any(q in i18n.hay(n) for n in needs):
                 continue
@@ -2835,6 +2835,27 @@ class MapPage(mw.MapWork, Page):
         if self.brush_at:
             self.stamp_ghost = self.stamp_parts(*self.brush_at)
             self.overlay and self.overlay.update()
+
+    def build_habitat(self, dex):
+        """Open the Habitat tool with this habitat chosen, ready to be placed on the map."""
+        self.load_recipes()
+        key, r = next(((k, v) for k, v in self.recipes.items() if v.get('type') == dex), (None, None))
+        if not r:
+            return self.app.toast('This habitat has no material list in the game data', 'info')
+        self.recipe = r
+        if self.recipe_search.text():
+            self.recipe_search.blockSignals(True)
+            self.recipe_search.clear()
+            self.recipe_search.blockSignals(False)
+        self.set_tool('habitat')
+        for i in range(self.recipe_list.count()):
+            it = self.recipe_list.item(i)
+            if it.data(Qt.UserRole) == key:
+                self.recipe_list.setCurrentItem(it)
+                self.recipe_list.scrollToItem(it)
+                self.recipe_chosen(it)
+                break
+        self.update_hint()
 
     def place_typed(self, text):
         """A search looks in every category."""

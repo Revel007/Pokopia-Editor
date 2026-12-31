@@ -357,6 +357,11 @@ try:
         HABITAT_POKEMON = {int(k): v for k, v in json.load(_f).items()}   # habitat -> Pokédex slots that come to it
 except (OSError, ValueError):
     HABITAT_POKEMON = {}
+# The same list the other way round, for the Habitat Guide: Pokédex slot -> habitat numbers it can appear in.
+POKEMON_HABITATS = {}
+for _habitat, _slots in sorted(HABITAT_POKEMON.items()):
+    for _slot in dict.fromkeys(_slots):
+        POKEMON_HABITATS.setdefault(_slot, []).append(_habitat)
 RECIPE_COUNT, RECIPE_SIZE = 1500, 6               # u16 +2 learned order, byte +4 bit 1 learned
 COOK_COUNT = 101                                  # 1 byte per cooking-table row, bit 0 known
 COINS_MAX = 999999                                # i32 Life Coins

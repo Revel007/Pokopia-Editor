@@ -9,6 +9,7 @@
 import { page as advanced } from './advanced.js';
 import { page as bag } from './bag.js';
 import { page as collection } from './collection.js';
+import { page as habitats } from './habitats.js';
 import { mark } from './icons.js';
 import { changes, clicks, dialog, esc, morph } from './kit.js';
 import { page as map } from './map.js';
@@ -20,7 +21,7 @@ import { page as quests } from './quests.js';
 import { page as residents } from './residents.js';
 import { page as wardrobe } from './wardrobe.js';
 
-const PAGES = [overview, bag, map, residents, quests, collection, wardrobe, moves, photos, advanced];
+const PAGES = [overview, bag, map, residents, quests, collection, habitats, wardrobe, moves, photos, advanced];
 /** Every text of the pages. The backend answers with them in the player's language (data/lang). */
 export const TEXTS = [...new Set(['Undo', 'Redo', 'Save', 'Changes to be written', 'Back up and overwrite', 'Nothing has been changed.',
   'A full backup of the save folder is made before writing.', 'Reload from disk', 'Filter by name', ...PAGES.flatMap((p) => [p.name, ...p.texts])])];
@@ -96,7 +97,7 @@ export function mount(root, host) {
     edit: (name, args = {}) => change('edit', { do: name, args }),
     undo: () => state.undo && change('undo'),
     redo: () => state.redo && change('redo'),
-    save, open: show,
+    save, open: (id, options) => show(id, options),
     state: () => state,
     picture: (path, cls = '') => (path ? `<img class="pe-pic ${cls}" src="${esc(new URL(path, import.meta.url).href)}" alt="" loading="lazy" decoding="async">` : `<i class="pe-pic none ${cls}"></i>`),
     /** Every item of the game version with its categories, and the paint colours: asked for once. */
@@ -135,7 +136,7 @@ export function mount(root, host) {
       ${app.button(T('Save'), 'save', { variant: 'primary', icon: 'save', disabled: !state.edited, attrs: { title: `${T('Save')} (Ctrl+S)`, 'data-key': 'save' } })}`);
   }
 
-  async function show(id) {
+  async function show(id, options = null) {
     if (gone) return;
     if (now !== id) made.get(now)?.page.hide?.();
     now = id;
@@ -147,7 +148,7 @@ export function mount(root, host) {
       $('.pe-main').append(el);
       made.set(id, { el, page: PAGES.find((p) => p.id === id).mount(el, app) });
     }
-    try { await made.get(id).page.refresh(); } catch (e) { console.error('save editor page', id, e); ui.toast(e.message, 'error'); }
+    try { await made.get(id).page.refresh(options); } catch (e) { console.error('save editor page', id, e); ui.toast(e.message, 'error'); }
   }
 
   clicks($('.pe-side'), { page: (b) => show(b.dataset.page), undo: () => app.undo(), redo: () => app.redo(), save });

@@ -33,7 +33,7 @@ function mount(root, app) {
   const { ui, T } = app;
   let scene = 0, tags = 0, wanted = null, shown = null, data = {}, pieces = new Pieces();
   const view = { ...VIEW, ...app.start.view }, asides = {};
-  let map = null, labels = null, gone = false, now = null, cutting = false;
+  let map = null, labels = null, gone = false, now = null, cutting = false, wantedHabitat = null;
   root.classList.add('pe-mappage');
   root.innerHTML = `<div class="pe-bar"></div><div class="pe-mapbody"><div class="pe-strip" role="toolbar"></div><section class="pe-card pe-options"></section>
     <div class="pe-map"><canvas class="pe-3d" tabindex="0" data-pad-pointer></canvas><canvas class="pe-names"></canvas><canvas class="pe-mini" hidden></canvas><div class="pe-tip" hidden></div><div class="pe-hint"></div>
@@ -60,6 +60,14 @@ function mount(root, app) {
   };
   const panels = new Panels(app, $('.pe-options'), act, get, beside, look);
   const mini = new MiniMap($('.pe-mini'), () => (shown ? map : null));
+
+  /** Opens the Habitat tool with one recipe already chosen (sent here from the Habitat Guide). */
+  async function useHabitat() {
+    const recipe = wantedHabitat;
+    wantedHabitat = null;
+    await act('tool', { tool: 'habitat' });
+    await act('set', { recipe });
+  }
 
   /** Asks for an area; the editor waits until it is drawn. */
   function open(area, zone = 0, keepCamera = false) {
@@ -99,6 +107,7 @@ function mount(root, app) {
       mini.stale(true);
       app.goOn();
       canvas.focus({ preventScroll: true });
+      if (wantedHabitat != null) await useHabitat();
       if (info.problem) ui.toast(info.problem, 'error');
     } catch (e) {
       console.error('save editor 3D', e);
@@ -384,11 +393,15 @@ function mount(root, app) {
   return {
     receive,
     /** The page is on the screen: loads the first time. What changes on other pages comes by itself (receive). */
-    refresh() {
+    refresh(options = null) {
+      if (options?.habitat != null) wantedHabitat = options.habitat;
       if (!shown) {
         if (app.start.area == null) app.stop(T('This save has no island files.'));
         else open(app.start.area);
-      } else map?.draw();
+      } else {
+        map?.draw();
+        if (now && wantedHabitat != null) useHabitat();
+      }
     },
     /** Another page is shown. */
     hide() { map?.keys.clear(); },

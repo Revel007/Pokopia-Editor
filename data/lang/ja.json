@@ -2164,6 +2164,16 @@
   "1.18.2: Blocks without paint": "1.18.2: 色を変えられないブロック",
   "Island Map > Blocks: 63 blocks the game never paints, like the gold wall, no longer take a colour": "島マップ > ブロック: おうごんのカベなど、ゲームで色が変わらない 63 種のブロックには色が付かなくなりました",
   "1.18.2: Recompia launcher": "1.18.2: Recompia ランチャー",
-  "Its editor can dye the same items": "ランチャーのエディターでも同じアイテムの色を変えられます"
+  "Its editor can dye the same items": "ランチャーのエディターでも同じアイテムの色を変えられます",
+  "Habitat Guide": "生息地ガイド",
+  "Where each Pokémon appears": "各ポケモンの出現場所",
+  "Search Pokémon": "ポケモンを検索",
+  "No known habitat": "既知の生息地なし",
+  "The game's data lists no habitat for this Pokémon.": "このポケモンの生息地はゲームデータに登録されていません。",
+  "No Pokémon listed for this habitat": "この生息地に登録されたポケモンはいません",
+  "This habitat has no material list in the game data": "この生息地の材料リストはゲームデータにありません",
+  "Build this habitat": "この生息地を建てる",
+  "Go to the Island Map with this habitat ready to place": "この生息地を配置できる状態で島の地図へ移動",
+  "View details and build it on the Island Map": "詳細を見て島の地図で建てる"
  }
 }

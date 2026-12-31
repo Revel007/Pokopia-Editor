@@ -2162,6 +2162,16 @@
   "1.18.2: Blocks without paint": "1.18.2：不能上色的方块",
   "Island Map > Blocks: 63 blocks the game never paints, like the gold wall, no longer take a colour": "岛屿地图 > 方块：游戏从不上色的 63 种方块（如黄金墙）不再接受颜色",
   "1.18.2: Recompia launcher": "1.18.2：Recompia 启动器",
-  "Its editor can dye the same items": "它的编辑器也能给这些物品染色"
+  "Its editor can dye the same items": "它的编辑器也能给这些物品染色",
+  "Habitat Guide": "栖息地指南",
+  "Where each Pokémon appears": "每只宝可梦在哪里出现",
+  "Search Pokémon": "搜索宝可梦",
+  "No known habitat": "暂无已知栖息地",
+  "The game's data lists no habitat for this Pokémon.": "游戏数据中没有这只宝可梦的栖息地。",
+  "No Pokémon listed for this habitat": "此栖息地没有记录宝可梦",
+  "This habitat has no material list in the game data": "游戏数据中没有此栖息地的材料单",
+  "Build this habitat": "建造此栖息地",
+  "Go to the Island Map with this habitat ready to place": "前往岛屿地图，此栖息地已准备好放置",
+  "View details and build it on the Island Map": "查看详情并在岛屿地图上建造"
  }
 }

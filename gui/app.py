@@ -53,6 +53,7 @@ def page_classes():
     from gui.pages.moves import MovesPage
     from gui.pages.wardrobe import WardrobePage
     from gui.pages.collection import CollectionPage
+    from gui.pages.habitats import HabitatGuidePage
     from gui.pages.map import MapPage
     from gui.pages.photos import PhotosPage
     from gui.pages.backups import BackupsPage
@@ -62,7 +63,7 @@ def page_classes():
     # grouped by what the player wants to change: the save itself, their character, their island, and extras
     return [('Save', [OverviewPage, PhotosPage, BackupsPage]),
             ('Player', [BagPage, WardrobePage, MovesPage]),
-            ('Island', [MapPage, ResidentsPage, QuestsPage, CollectionPage]),
+            ('Island', [MapPage, ResidentsPage, QuestsPage, CollectionPage, HabitatGuidePage]),
             ('Extras', [ModsPage, AdvancedPage])]
 
 
